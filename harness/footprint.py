@@ -17,6 +17,7 @@ from typing import Any
 import psutil
 
 from arms.base import Endpoints
+from harness.rss import tree_rss
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PROBE = ("get_license", {"license_key": "LIC-9QX2-7KDM"})
@@ -67,7 +68,7 @@ async def _child(arm_name: str, endpoints: Endpoints, calls: int) -> dict[str, A
     for _ in range(calls):
         await arm.call(*PROBE)
     rss_after = me.memory_info().rss
-    server_rss = {role: psutil.Process(pid).memory_info().rss for role, pid in arm.server_pids().items()}
+    server_rss = {role: tree_rss(psutil.Process(pid)) for role, pid in arm.server_pids().items()}
     await arm.teardown()
     return {
         "client_rss_first_call_bytes": rss_first,

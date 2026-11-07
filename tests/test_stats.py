@@ -52,3 +52,21 @@ def test_hdr_summary_percentiles() -> None:
     s = hdr_summary(ns)
     assert s.n == 1000
     assert abs(s.p50_ms - 500) < 1 and abs(s.p99_ms - 990) < 2 and abs(s.max_ms - 1000) < 2
+
+
+def test_tree_rss_includes_children() -> None:
+    import subprocess
+    import sys
+
+    import psutil
+
+    from harness.rss import tree_rss
+
+    me = psutil.Process()
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
+    try:
+        psutil.Process(child.pid).memory_info()
+        assert tree_rss(me) > me.memory_info().rss
+    finally:
+        child.kill()
+        child.wait()

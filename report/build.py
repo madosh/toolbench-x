@@ -322,9 +322,18 @@ def section_appendix(lat: Latencies) -> str:
     )
 
 
-def threats(meta: dict[str, Any], conformance: dict[str, Any]) -> str:
+def _floor_summary(calib: list[dict[str, Any]]) -> str:
+    """'httpx … 1.914 ms, aiohttp keep-alive 0.752 ms' — p50 per calibration client, this run."""
+    acc: dict[str, list[int]] = defaultdict(list)
+    for r in calib:
+        acc[r["client"]].append(r["latency_ns"])
+    return ", ".join(f"{client} p50 {median(v) / 1e6:.2f} ms" for client, v in acc.items())
+
+
+def threats(meta: dict[str, Any], conformance: dict[str, Any], calib: list[dict[str, Any]]) -> str:
     env = meta["environment"]
     cfg = meta["config"]
+    floors = _floor_summary(calib)
     items = [
         f"Single machine: client, servers and backend share {env['cores_logical']} logical cores "
         f"({env['cpu_model']}); at concurrency {max(cfg['concurrency'])} they compete for CPU.",
@@ -343,10 +352,18 @@ def threats(meta: dict[str, Any], conformance: dict[str, Any]) -> str:
     if env["os"].lower().startswith("windows"):
         items.insert(
             0,
-            "**Windows run.** httpx's async client is pathologically slow on Windows (several ms per "
-            "loopback call, see calibration), which inflates A0 and every httpx hop. Development "
-            "numbers only — do not quote; headline runs belong on a Linux VM.",
+            "**Windows run — development numbers only, do not quote.** Async HTTP client cost on Windows "
+            f"differs widely by library and between runs ({floors or 'see calibration'}); A0 and every "
+            "httpx hop carry that cost. Headline runs belong on a Linux VM.",
         )
+        items.append(
+            "Windows RSS is the working set, which the OS trims for idle processes: compare maxima, not medians."
+        )
+        if meta.get("netem_impl") == "builtin":
+            items.append(
+                "Windows asyncio timers tick at ~15.6 ms, so the built-in proxy's emulated delay comes out "
+                "longer than configured; the keep-alive rows of the calibration table show the realised RTT."
+            )
     if cfg["profile"] == "smoke":
         items.insert(0, "**Smoke profile**: a pipeline check with tiny samples. Not results.")
     if env["git_commit"].endswith("+dirty") or env["git_commit"] == "none":
@@ -402,7 +419,7 @@ def build(run_dir: Path) -> Path:
         "## RQ4 — Operations and failure modes\n\n_Planned for v0.2._ The backend already supports "
         "fault injection (timeout, 5xx, malformed body, schema drift).\n",
         section_rq5(lat, run_dir),
-        threats(meta, conformance),
+        threats(meta, conformance, _rows(run_dir / "calibration.parquet")),
         section_appendix(lat),
     ]
     out = run_dir / "REPORT.md"
