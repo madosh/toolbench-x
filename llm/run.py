@@ -58,8 +58,17 @@ def write_outputs(out: Path, episodes: list[dict[str, Any]]) -> list[dict[str, A
     return rows
 
 
+FAIL_FAST_AFTER = 3  # consecutive errored episodes at the start: credentials or request shape are wrong
+
+
 async def _live(
-    out: Path, model: str, effort: str, seeds: int, arms: tuple[str, ...], order_seed: int
+    out: Path,
+    model: str,
+    effort: str,
+    seeds: int,
+    arms: tuple[str, ...],
+    order_seed: int,
+    task_ids: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     from arms.registry import make_arm
     from harness.lab import Lab
@@ -67,7 +76,7 @@ async def _live(
     from llm.providers import AnthropicProvider
 
     provider = AnthropicProvider(model=model, effort=effort)
-    tasks = load_golden()
+    tasks = [t for t in load_golden() if task_ids is None or t.id in task_ids]
     episodes: list[dict[str, Any]] = []
     log = (out / "episodes.jsonl").open("a", encoding="utf-8")
     with Lab(out, size=CATALOGUE_SIZE) as lab:
@@ -88,6 +97,8 @@ async def _live(
                 print(
                     f"[{i}/{len(plan)}] {task.id} {arm_name} seed={seed} stop={ep.stop_reason} {ep.error}", flush=True
                 )
+                if i == FAIL_FAST_AFTER and all(e["error"] for e in episodes):
+                    raise SystemExit(f"first {FAIL_FAST_AFTER} episodes all failed, stopping: {ep.error}")
         finally:
             for arm in reversed(list(live.values())):
                 await arm.teardown()
@@ -104,7 +115,9 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, default=3)
     parser.add_argument("--arms", default=",".join(LLM_ARMS))
     parser.add_argument("--order-seed", type=int, default=20261107)
+    parser.add_argument("--tasks", help="comma list of task ids, e.g. s01 for a one-task smoke test")
     a = parser.parse_args()
+    task_ids = frozenset(a.tasks.split(",")) if a.tasks else None
     if a.out is None:
         from harness.meta import run_id
 
@@ -121,9 +134,11 @@ def main() -> None:
             "catalogue_size": CATALOGUE_SIZE,
             "golden_sha256": hashlib.sha256(GOLDEN_PATH.read_bytes()).hexdigest(),
             "sampling": "provider default (current models reject temperature); seed = repeat index",
+            "tasks": sorted(task_ids) if task_ids else "all",
         }
         (a.out / "llm_meta.json").write_text(json.dumps(meta, indent=2))
-        episodes = asyncio.run(_live(a.out, a.model, a.effort, a.seeds, tuple(a.arms.split(",")), a.order_seed))
+        arms = tuple(a.arms.split(","))
+        episodes = asyncio.run(_live(a.out, a.model, a.effort, a.seeds, arms, a.order_seed, task_ids))
     rows = write_outputs(a.out, episodes)
     print(f"scored {len(rows)} episodes -> {a.out / 'REPORT.md'}")
 
