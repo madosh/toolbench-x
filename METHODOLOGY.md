@@ -91,8 +91,9 @@ below under "Configuration per arm", each with its reason.
 Every run measures the same GET through each HTTP library the arms use (httpx keep-alive,
 httpx2 keep-alive, aiohttp keep-alive, aiohttp session per call) at concurrency 1. It is
 context, not an arm: it shows how much of an arm's delta is client-library cost. Reason:
-on the Windows development machine httpx's async client took ~5 ms per loopback call against
-~0.7 ms for aiohttp keep-alive, enough to make A1 *faster* than the A0 baseline.
+on the Windows development machine httpx's async client took between ~1.9 ms and ~5.5 ms per
+loopback call depending on the session, against ~0.7 ms for aiohttp keep-alive; in one smoke
+run that was enough to make A1 *faster* than the A0 baseline.
 *Enforced by:* `harness/calibration.py`, `report/build.py`.
 
 **M15 — LLM runs (RQ3).**

@@ -72,7 +72,11 @@ Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
   only to check argument constraints. Other methods (e.g. `tools/list`) pass through.
 - Applies `policy/policy.yaml` through `policy.engine.decide`, appends one audit line per
   decision, forwards allowed requests upstream with a shared keep-alive `httpx.AsyncClient`
-  and streams the response back unchanged.
+  and returns the response body unchanged (buffered, not streamed — the sidecar does the same).
+- The tool *name* check needs no body parse thanks to `Mcp-Name`; the argument checks do.
+  The 2026-07-28 revision also defines `Mcp-Param-*` headers (opt-in per argument via an
+  `x-mcp-header` schema annotation) that would let a gateway check arguments from headers
+  alone. Not used in v0.1 because it changes the tool schema the model sees; a v0.2 variant.
 - Denied: HTTP 200 with a JSON-RPC error `{"code": -32003, "message": "policy_denied"}`.
 - Client: identical to A4, pointed at the gateway.
 
@@ -98,7 +102,7 @@ All three adapters emit Anthropic's tool shape `{name, description, input_schema
 | Arm | name | description | input_schema |
 |---|---|---|---|
 | A0 | catalogue name | catalogue | catalogue |
-| A1/A6 | `tbx__<tool>` (UTCP `tbx.<tool>`, dot mapped) | UTCP `Tool.description` | UTCP `Tool.inputs` serialised by the UTCP model |
+| A1/A6 | `tbx__<tool>` (UTCP `tbx.<tool>`, dot mapped) | UTCP `Tool.description` | UTCP `Tool.inputs` dumped by alias with `None` fields dropped |
 | A3/A4/A5 | MCP `Tool.name` | `Tool.description` | `Tool.inputSchema` |
 
 The discovery payload — what the client receives before any adapter runs — is counted
