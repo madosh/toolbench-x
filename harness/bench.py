@@ -1,0 +1,165 @@
+"""`python -m harness.bench --profile local` — one command, one full run (METHODOLOGY M11).
+
+Order: lab up -> conformance gate -> interleaved blocks -> client footprint -> tokens (RQ2)
+-> raw parquet + meta.json -> REPORT.md. Any conformance mismatch aborts before measuring.
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, replace
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from arms.base import Arm, Endpoints
+from arms.registry import make_arm
+from harness import calibration, conformance, footprint, tokens
+from harness.config import BenchConfig, Profile, for_profile
+from harness.lab import Lab, NetemConfig
+from harness.meta import environment, run_id
+from harness.runner import WORKLOAD, run_blocks
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class ConformanceError(RuntimeError):
+    pass
+
+
+async def with_arms[T](endpoints: Endpoints, names: tuple[str, ...], fn: Callable[[dict[str, Arm]], Awaitable[T]]) -> T:
+    """Set arms up in order, run `fn`, tear down in reverse order in the same task (SPEC D16)."""
+    arms: dict[str, Arm] = {}
+    try:
+        for name in names:
+            arm = make_arm(name, endpoints)
+            await arm.setup()
+            arms[name] = arm
+        return await fn(arms)
+    finally:
+        for arm in reversed(list(arms.values())):
+            await arm.teardown()
+
+
+def write_parquet(path: Path, rows: list[dict[str, Any]]) -> None:
+    if rows:
+        pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
+
+
+async def _measure(config: BenchConfig, lab: Lab, run_dir: Path) -> dict[str, Any]:
+    def set_payload(p: str) -> None:
+        lab.set_controls(payload=p)
+
+    async def body(arms: dict[str, Arm]) -> dict[str, Any]:
+        report = await conformance.check(arms, set_payload)
+        (run_dir / "conformance.json").write_text(json.dumps(report.to_dict(), indent=2))
+        if not report.ok:
+            raise ConformanceError(f"conformance failed: {report.mismatches[:5]}")
+        print(f"conformance ok: {report.checks} checks, 0 mismatches", flush=True)
+        out = await run_blocks(config, arms, set_payload, lab.server_pids, lambda s: print(s, flush=True))
+        return asdict(out)
+
+    return await with_arms(lab.endpoints, config.arms, body)
+
+
+def _footprint(config: BenchConfig, lab: Lab) -> list[dict[str, Any]]:
+    lab.set_controls(payload="small")
+    rows = []
+    for arm in config.arms:
+        for rep in range(config.footprint_repeats):
+            rows.append({**footprint.measure(arm, lab.endpoints, config.footprint_calls), "repeat": rep})
+    return rows
+
+
+def _tokens(config: BenchConfig, run_dir: Path, provider_tokens: bool) -> list[dict[str, Any]]:
+    provider_count = None
+    if provider_tokens:
+        from llm.providers import AnthropicProvider
+
+        provider_count = AnthropicProvider().count_tool_tokens
+    rows: list[dict[str, Any]] = []
+    for size in config.token_sizes:
+        with Lab(run_dir / f"tokens_{size}", size=size) as lab:
+            rows += asyncio.run(
+                with_arms(
+                    lab.endpoints, config.arms, lambda a, s=size: tokens.collect(a, s, provider_count=provider_count)
+                )
+            )
+    return rows
+
+
+def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = False) -> Path:
+    if "A0" not in config.arms:
+        raise ValueError("A0 is required: every overhead is a delta over A0 and conformance is checked against it")
+    run_dir = results_root / run_id(config.profile)
+    run_dir.mkdir(parents=True)
+    netem = NetemConfig(impl=os.environ.get("NETEM_IMPL", "builtin")) if config.netem else None  # type: ignore[arg-type]
+    meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
+    meta["workload"] = [list(w) for w in WORKLOAD]
+
+    with Lab(run_dir, size=config.catalogue_size, netem=netem) as lab:
+        meta["netem_impl"] = lab.netem_impl
+        meta["netem"] = asdict(netem) if netem else None
+        out = asyncio.run(_measure(config, lab, run_dir))
+        print("measuring client footprint...", flush=True)
+        foot = _footprint(config, lab)
+        print("calibrating HTTP client floors...", flush=True)
+        calib = asyncio.run(calibration.run(lab.endpoints.backend_url, config.measured_per_round, config.warmup))
+    meta["block_order"] = out["order"]
+    print("counting tokens...", flush=True)
+    tok = _tokens(config, run_dir, provider_tokens)
+
+    write_parquet(run_dir / "raw.parquet", out["calls"])
+    write_parquet(run_dir / "blocks.parquet", out["blocks"])
+    write_parquet(run_dir / "rss.parquet", out["rss"])
+    write_parquet(run_dir / "footprint.parquet", foot)
+    write_parquet(run_dir / "tokens.parquet", tok)
+    write_parquet(run_dir / "calibration.parquet", calib)
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2))
+
+    from report.build import build
+
+    build(run_dir)
+    return run_dir
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="toolbench-x benchmark run")
+    parser.add_argument("--profile", choices=["local", "netem", "smoke"], default="local")
+    parser.add_argument("--results", type=Path, default=REPO_ROOT / "results")
+    parser.add_argument("--arms", help="comma list, e.g. A0,A1,A4")
+    parser.add_argument("--measured", type=int, help="measured calls per cell (total over rounds)")
+    parser.add_argument("--rounds", type=int)
+    parser.add_argument("--warmup", type=int)
+    parser.add_argument("--concurrency", help="comma list, e.g. 1,8,32")
+    parser.add_argument("--payloads", help="comma list of small,medium,large")
+    parser.add_argument(
+        "--provider-tokens", action="store_true", help="also count with Anthropic count_tokens (needs a key)"
+    )
+    a = parser.parse_args(argv)
+    profile: Profile = a.profile
+    config = for_profile(profile)
+    overrides: dict[str, Any] = {}
+    if a.arms:
+        overrides["arms"] = tuple(a.arms.split(","))
+    if a.measured:
+        overrides["measured_per_cell"] = a.measured
+    if a.rounds:
+        overrides["rounds"] = a.rounds
+    if a.warmup is not None:
+        overrides["warmup"] = a.warmup
+    if a.concurrency:
+        overrides["concurrency"] = tuple(int(c) for c in a.concurrency.split(","))
+    if a.payloads:
+        overrides["payloads"] = tuple(a.payloads.split(","))
+    run_dir = run_bench(replace(config, **overrides), a.results, a.provider_tokens)
+    print(f"done: {run_dir}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

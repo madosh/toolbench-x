@@ -1,0 +1,50 @@
+"""Benchmark configuration and profiles (defaults = v0.1 scope, METHODOLOGY M3/M4)."""
+
+from dataclasses import dataclass, replace
+from typing import Literal
+
+Profile = Literal["local", "netem", "smoke"]
+
+DEFAULT_ARMS: tuple[str, ...] = ("A0", "A1", "A3", "A4", "A5", "A6")
+DEFAULT_PAYLOADS: tuple[str, ...] = ("small", "medium", "large")
+DEFAULT_CONCURRENCY: tuple[int, ...] = (1, 8, 32)
+DEFAULT_TOKEN_SIZES: tuple[int, ...] = (10, 40)
+
+
+@dataclass(frozen=True)
+class BenchConfig:
+    profile: Profile = "local"
+    arms: tuple[str, ...] = DEFAULT_ARMS
+    payloads: tuple[str, ...] = DEFAULT_PAYLOADS
+    concurrency: tuple[int, ...] = DEFAULT_CONCURRENCY
+    measured_per_cell: int = 2000  # total across rounds (SPEC D4)
+    rounds: int = 3
+    warmup: int = 200  # per block, discarded
+    seed: int = 20261107
+    catalogue_size: int = 10
+    token_sizes: tuple[int, ...] = DEFAULT_TOKEN_SIZES
+    footprint_repeats: int = 3
+    footprint_calls: int = 200
+
+    @property
+    def measured_per_round(self) -> int:
+        return -(-self.measured_per_cell // self.rounds)
+
+    @property
+    def netem(self) -> bool:
+        return self.profile == "netem"
+
+
+def for_profile(profile: Profile) -> BenchConfig:
+    if profile == "smoke":
+        return replace(
+            BenchConfig(profile="smoke"),
+            payloads=("small", "large"),
+            concurrency=(1, 8),
+            measured_per_cell=60,
+            rounds=2,
+            warmup=10,
+            footprint_repeats=1,
+            footprint_calls=10,
+        )
+    return BenchConfig(profile=profile)
