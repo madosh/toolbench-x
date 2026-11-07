@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.cache/
+.smoke/
+.replay/
+
+# Results: only the committed reference run is tracked, and only its measurement files.
+results/*
+!results/README.md
+!results/reference/
+results/reference/**/logs/
+results/reference/**/audit/
+results/reference/**/tokens_*/

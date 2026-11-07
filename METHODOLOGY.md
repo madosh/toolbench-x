@@ -1,0 +1,151 @@
+# Methodology
+
+These rules protect the integrity of every number this lab publishes. Each rule names the
+code that enforces it. If code and this file disagree, that is a bug; fix one so they match.
+
+## Rules
+
+**M1 — Pinned, aged dependencies; recorded environment.**
+Every dependency is pinned to an exact version uploaded at least 14 days before the build
+date (2026-11-07 → cutoff 2026-10-24). Transitive dependencies are held to the same cutoff by
+`[tool.uv] exclude-newer` and frozen in `uv.lock`. Every results file records the resolved
+package versions, Python version, OS, CPU model, core count and RAM.
+*Enforced by:* `pyproject.toml`, `uv.lock`, `harness/meta.py`.
+
+**M2 — Deltas over A0, not absolute latency.**
+Overhead is reported as `percentile(arm) − percentile(A0)` within the same profile, payload
+and concurrency. Absolute numbers appear only in the raw data and an appendix table.
+*Enforced by:* `harness/stats.py::delta_ci`, `report/`.
+
+**M3 — Warm-up discarded; fixed measured counts.**
+Each block (one arm × payload × concurrency × round) starts with `warmup` calls (default
+200) that are executed and discarded. Measured calls: v0.1 default **2,000 per cell in total,
+split evenly across rounds** (667 per round for 3 rounds, rounded up).
+*Enforced by:* `harness/runner.py`, `harness/config.py`.
+
+**M4 — Concurrency levels and histograms.**
+Concurrency levels 1, 8, 32. Latencies go into HDR histograms (1 µs – 60 s, 3 significant
+digits) and the report gives p50, p95, p99 and max. Raw per-call values are also kept, so any
+statistic can be recomputed.
+*Enforced by:* `harness/stats.py`, `harness/runner.py`.
+
+**M5 — Bootstrap confidence intervals; overlap means "no measurable difference".**
+95% CIs on p50 and p95 deltas from 2,000 bootstrap resamples, stratified by round, seed
+fixed. If a delta's CI contains 0 the report says *no measurable overhead*. If two arms' CIs
+overlap the report says *no measurable difference* and does not rank them.
+*Enforced by:* `harness/stats.py`, `report/text.py::compare`.
+
+**M6 — Randomised interleaving across rounds.**
+Within each round the order of all cells is shuffled with a seeded RNG (seed recorded in
+`meta.json` together with the realised order), so thermal drift and background noise cannot
+consistently favour whichever arm runs first. All arm processes stay up for the whole run.
+*Enforced by:* `harness/runner.py::schedule`.
+
+**M7 — Network realism profile.**
+`PROFILE=netem` adds 20 ms ± 5 ms RTT between the protocol layer and the backend (10 ms ±
+2.5 ms per direction). The implementation used is recorded in `meta.json`.
+
+*Deviation from the brief, on purpose:* the default implementation is the built-in proxy
+(`harness/netem_proxy.py`), not Toxiproxy. Toxiproxy's latency toxic delays bytes but not
+TCP connection setup, so an arm that opens a new connection per call (A1, because `utcp-http`
+creates an `aiohttp.ClientSession` per request) would get its handshakes for free and look
+better than it would on a real network. The built-in proxy also charges one RTT when a new
+connection opens. Toxiproxy stays available with `NETEM_IMPL=toxiproxy` (integer ms only:
+10 ± 2 per direction) for anyone who wants to compare.
+*Enforced by:* `harness/netem.py`, `harness/netem_proxy.py`.
+
+**M8 — Memory and cold start.**
+RSS of each server process (backend, MCP HTTP server, gateway, sidecar, stdio server) is
+sampled every 100 ms during every block. Client RSS is measured per arm in a fresh child
+process that sets up only that arm (`harness/footprint.py`). Cold start is from process
+spawn to first successful call, measured in the same child.
+*Enforced by:* `harness/rss.py`, `harness/footprint.py`.
+
+**M9 — Token counting.**
+For each arm and catalogue size the lab serialises (a) the discovery payload the client
+receives and (b) the model-facing tool list the arm's adapter would send to a model, and
+counts both with tiktoken `o200k_base`. With an API key and `--provider-tokens`, it also
+calls the provider's token counter and records that next to o200k.
+*Enforced by:* `harness/tokens.py`.
+
+**M10 — Raw data first; generated reports only.**
+Every measurement is written to `results/<run_id>/*.parquet`. Charts and tables come only
+from those files via `python -m report`. Reports are never hand-edited.
+*Enforced by:* `report/`.
+
+**M11 — One command per run.**
+`make bench PROFILE=local` or `make bench PROFILE=netem` reproduces a full run, conformance
+gate included.
+*Enforced by:* `Makefile`, `harness/bench.py`.
+
+**M12 — Conformance gates measurement.**
+Before any measured call the runner executes the conformance probe set and aborts on any
+byte difference between arms.
+*Enforced by:* `harness/conformance.py`, `harness/bench.py`.
+
+**M13 — Equal treatment.**
+No arm gets tuning the others don't. Library defaults everywhere, except the settings listed
+below under "Configuration per arm", each with its reason.
+
+**M14 — HTTP client calibration.**
+Every run measures the same GET through each HTTP library the arms use (httpx keep-alive,
+httpx2 keep-alive, aiohttp keep-alive, aiohttp session per call) at concurrency 1. It is
+context, not an arm: it shows how much of an arm's delta is client-library cost. Reason:
+on the Windows development machine httpx's async client took ~5 ms per loopback call against
+~0.7 ms for aiohttp keep-alive, enough to make A1 *faster* than the A0 baseline.
+*Enforced by:* `harness/calibration.py`, `report/build.py`.
+
+**M15 — LLM runs (RQ3).**
+Current Claude models reject sampling parameters, so "temperature 0" is not available;
+determinism is replaced by 3 repeats per task with task-clustered bootstrap CIs. No refusal
+fallback (it would swap models mid-measurement). Arm order is shuffled per run like M6.
+*Enforced by:* `llm/providers.py`, `llm/run.py`, `harness/stats.py::cluster_bootstrap_mean`.
+
+## Configuration per arm
+
+Only settings that differ from a library default are listed.
+
+| Arm | Setting | Default | Used | Reason |
+|---|---|---|---|---|
+| A3, A4, A5 | MCP client `mode` | `"auto"` (probes `server/discover`) | `"2026-07-28"` | Pins the revision under test; without it a connection could fall back to the legacy handshake era. Only affects connect, not calls. |
+| A4, A5 | MCP server `stateless_http` | `False` | `True` | The brief tests MCP's stateless 2026-07-28 mode. |
+| A4, A5 | MCP server `json_response` | `False` (SSE framing) | `False` (unchanged) | Listed because it is the obvious knob to tune. Left at default; a JSON-response sensitivity run is planned for v0.2. |
+| A3 | stdio server command | — | `python -m arms.mcp_server --stdio` | Needed to work at all. |
+| A1, A6 | UTCP manual call template | — | `http`, `GET <base>/utcp` | Needed to work at all. |
+| all | root + library loggers | INFO once `utcp` is imported | WARNING | `utcp` calls `logging.basicConfig(level=INFO)` at import, which makes every HTTP library in the process log every request. Reset for all arms alike (`arms/quiet.py`) so no arm pays log formatting cost that a real deployment would configure away. |
+
+Settings that are *not* tuned and are worth knowing:
+
+- **UTCP's HTTP plugin opens a new `aiohttp.ClientSession` per call** (no connection reuse).
+  That is the library's documented behaviour and it is measured as is. It is the most likely
+  source of any A1/A6 latency delta and is called out in ARMS.md.
+- The MCP SDK uses `httpx2` and keeps connections alive; A0 uses `httpx` with default
+  keep-alive. HTTP client library differences are part of each arm's measured cost.
+- The MCP server, gateway and sidecar call their upstream with one shared keep-alive
+  `httpx.AsyncClient` per process, written the way a typical service would.
+
+## What the numbers can and cannot claim
+
+- **Can:** overhead deltas on the stated hardware and versions; token cost of each tool
+  surface; accuracy differences with CIs on the stated golden set; the cost of governance
+  parity.
+- **Cannot:** "UTCP is X% faster in production"; anything about scale beyond one machine;
+  accuracy on tasks unlike the golden set; anything about protocol versions not pinned here.
+
+## Known threats to validity
+
+Generated into every REPORT.md from `meta.json`, plus these standing ones:
+
+1. Single machine: client, servers and backend share CPU; at concurrency 32 they compete.
+2. Python implementations only; other SDKs may behave differently.
+3. Fake backend: no real database or business logic; server-side work is near zero, which
+   maximises the visible share of protocol overhead.
+4. Loopback networking in the `local` profile; the `netem` profile is a simple latency model
+   (no loss, no bandwidth cap).
+5. Bootstrap assumes calls within a round are exchangeable; serial correlation inside a
+   block can make CIs slightly narrow.
+6. Windows: httpx's async client is pathologically slow there (M14). Windows runs are for
+   development; headline numbers come from a Linux VM.
+7. Arms differ in HTTP client library as shipped (aiohttp for utcp-http, httpx2 for the MCP
+   SDK, httpx for A0 and lab-owned hops); see the calibration table before attributing a
+   delta to the protocol.

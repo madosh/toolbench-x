@@ -1,0 +1,105 @@
+# Arms — exact configuration
+
+This file is written for UTCP and MCP maintainers to check that each protocol is represented
+fairly. If something here misrepresents your protocol, please open an issue: that is the most
+useful review this lab can get.
+
+All arms call the same backend (`backend/app.py`) and return the same decoded JSON value for
+the same input. `tests/test_conformance.py` proves this before any measurement.
+
+Versions: `utcp==1.2.0`, `utcp-http==1.1.14`, `mcp==2.3.0` (protocol revision 2026-07-28),
+`httpx==0.28.1`, `fastapi==0.162.0`, `uvicorn==0.54.0`. The full lock is in `uv.lock`.
+
+## Shared definitions
+
+- **Tool catalogue**: `backend/catalogue.py` — one list of `ToolSpec(name, description,
+  input_schema, method, path)`. Every surface below is derived from it, so names,
+  descriptions and input schemas are identical across protocols.
+- **Measured call**: `await arm.call(tool, args)`, from the call until a decoded JSON value is
+  returned.
+- **Workload**: rotation of `search_articles`, `get_device_status`, `get_license` with fixed
+  arguments.
+
+## A0 — baseline, no protocol
+
+- `httpx.AsyncClient()` with defaults (keep-alive, pool of 100), one per arm instance.
+- Builds the request from the catalogue entry (method, path params, query params), returns
+  `response.json()`.
+- Model-facing surface (RQ2/RQ3): native function definitions generated straight from the
+  catalogue — the smallest possible surface.
+
+## A1 — UTCP over HTTP call templates
+
+- The backend serves a UTCP manual at `GET /utcp` (`utcp_version` from the installed `utcp`
+  package). Each tool has an `http` call template: `http_method`, `url` with `{param}`
+  placeholders for path parameters, `content_type: application/json`, `body_field: null`.
+  Remaining arguments are sent as query parameters by the plugin.
+- Client: `UtcpClient.create(config={"manual_call_templates": [{"name": "tbx",
+  "call_template_type": "http", "http_method": "GET", "url": "<backend>/utcp"}]})`.
+  Calls go to `tbx.<tool>`.
+- Tools carry `name`, `description`, `inputs`; no `outputs`, no `tags` (see SPEC D7).
+- No client-side tuning. Note: `utcp-http` opens a new `aiohttp.ClientSession` per call, so
+  there is no connection reuse; this is measured as shipped.
+
+## A2 — UTCP over CLI call templates — **planned (v0.2)**
+
+Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
+
+## A3 — MCP over stdio
+
+- Server: `python -m arms.mcp_server --stdio`, built on the SDK's low-level
+  `mcp.server.lowlevel.Server` with `on_list_tools` / `on_call_tool` handlers. `tools/list`
+  returns one `Tool(name, description, inputSchema)` per catalogue entry. `tools/call`
+  forwards to the backend with a shared keep-alive `httpx.AsyncClient` and returns
+  `CallToolResult(content=[TextContent(text=<backend body>)])`. No `outputSchema`, no
+  `structuredContent`, no annotations.
+- Client: `mcp.Client(StdioServerParameters(...), mode="2026-07-28")`; `list_tools()` once at
+  setup (2026-07-28 requires a listing before calls); the arm decodes
+  `json.loads(result.content[0].text)`.
+
+## A4 — MCP over Streamable HTTP, stateless
+
+- Same server code as A3, served by `Server.streamable_http_app(stateless_http=True)` under
+  uvicorn at `/mcp`. `json_response` left at default (SSE framing).
+- Client: `mcp.Client("<url>/mcp", mode="2026-07-28")`, SDK default `httpx2` client. The SDK
+  sets `Mcp-Method` and `Mcp-Name` headers on every request.
+
+## A5 — MCP Streamable HTTP behind a gateway
+
+- `policy/gateway.py`: a thin ASGI reverse proxy in front of **A4's server process**.
+- Routes on the `Mcp-Method` / `Mcp-Name` headers: for `tools/call` it looks up the tool
+  name from `Mcp-Name` (no body parse needed for the allowlist), then parses the JSON-RPC body
+  only to check argument constraints. Other methods (e.g. `tools/list`) pass through.
+- Applies `policy/policy.yaml` through `policy.engine.decide`, appends one audit line per
+  decision, forwards allowed requests upstream with a shared keep-alive `httpx.AsyncClient`
+  and streams the response back unchanged.
+- Denied: HTTP 200 with a JSON-RPC error `{"code": -32003, "message": "policy_denied"}`.
+- Client: identical to A4, pointed at the gateway.
+
+## A6 — UTCP over HTTP with a policy sidecar
+
+- `policy/sidecar.py`: an ASGI reverse proxy in front of the backend.
+- Serves the backend's UTCP manual at `/utcp` with every call-template URL rewritten to the
+  sidecar, so the unmodified UTCP client sends calls through it.
+- Identifies the tool from method + path, reads arguments from path + query, applies the same
+  `policy.yaml` through the same `decide`, appends the same audit line, forwards allowed
+  requests with a shared keep-alive `httpx.AsyncClient`.
+- Denied: HTTP 403 `{"error": "policy_denied", ...}`.
+- Client: identical to A1, pointed at the sidecar's `/utcp`.
+
+## A7 — Code Mode — **planned (v0.2)**
+
+The agent writes one program chaining calls, run once over UTCP tools and once over MCP tools.
+
+## Model-facing adapters (RQ2, RQ3)
+
+All three adapters emit Anthropic's tool shape `{name, description, input_schema}`:
+
+| Arm | name | description | input_schema |
+|---|---|---|---|
+| A0 | catalogue name | catalogue | catalogue |
+| A1/A6 | `tbx__<tool>` (UTCP `tbx.<tool>`, dot mapped) | UTCP `Tool.description` | UTCP `Tool.inputs` serialised by the UTCP model |
+| A3/A4/A5 | MCP `Tool.name` | `Tool.description` | `Tool.inputSchema` |
+
+The discovery payload — what the client receives before any adapter runs — is counted
+separately: the UTCP manual JSON for A1/A6 and the `tools/list` result JSON for A3/A4/A5.
