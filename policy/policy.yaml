@@ -1,0 +1,20 @@
+# Shared policy for A5 (MCP gateway) and A6 (UTCP sidecar). One file, one engine.
+# default: deny — a tool not listed here is refused.
+version: 1
+default: deny
+tools:
+  search_articles:
+    limit: {max: 50}
+  get_ticket:
+    ticket_id: {pattern: "^TCK-\\d{6}$"}
+  create_ticket:
+    priority: {enum: [low, normal, high]}        # "urgent" needs a human
+  get_device_status: {}
+  list_devices:
+    limit: {max: 100}
+  send_command:
+    command: {enum: [ping, reboot, collect_logs]}  # factory_reset is never automated
+  get_license: {}
+  check_warranty: {}
+  transfer_license:
+    approval_id: {required: true, pattern: "^APR-\\d{6}$"}
