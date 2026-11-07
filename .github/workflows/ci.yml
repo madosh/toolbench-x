@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.29"
+      - name: Install (pinned, exclude-newer enforced by pyproject)
+        run: |
+          uv python install 3.13
+          uv sync --dev --locked
+          uv run python -c "from harness.tokens import o200k; o200k()"
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Test (offline, no secrets)
+        run: uv run pytest
+      - name: Smoke bench (pipeline check, not results)
+        timeout-minutes: 8
+        run: uv run python -m harness.bench --profile smoke --results .smoke
+      - name: Replay RQ3 scoring on synthetic fixtures
+        run: uv run python -m llm.run --replay tests/fixtures/llm/episodes.jsonl --out .replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-report
+          path: |
+            .smoke/**/REPORT.md
+            .smoke/**/*.svg
+            .replay/REPORT.md
