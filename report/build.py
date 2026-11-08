@@ -177,6 +177,16 @@ def section_rq5(lat: Latencies, out_dir: Path) -> str:
         _table(["payload", "c", "A6 − A1 Δp50 ms", "A5 − A4 Δp50 ms", "reading"], rows),
         "",
     ]
+    negative = sorted({name for name, intervals in pairs.items() for i in intervals if i.hi < 0})
+    if negative:
+        parts += [
+            f"> **Negative governance cost ({', '.join(negative)}).** The governed path was *faster* than its "
+            "ungoverned twin in some cells. A policy hop also changes connection behaviour: the proxy keeps "
+            "pooled keep-alive connections to its upstream, while the bare client may open a new one per call "
+            "(see the session-per-call row of the calibration table). Read such a delta as 'policy hop plus "
+            "connection reuse', not as policy being free.",
+            "",
+        ]
     return "\n".join(parts)
 
 
