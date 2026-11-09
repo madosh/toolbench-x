@@ -51,7 +51,10 @@ TCP connection setup, so an arm that opens a new connection per call (A1, becaus
 creates an `aiohttp.ClientSession` per request) would get its handshakes for free and look
 better than it would on a real network. The built-in proxy also charges one RTT when a new
 connection opens. Toxiproxy stays available with `NETEM_IMPL=toxiproxy` (integer ms only:
-10 ± 2 per direction) for anyone who wants to compare.
+10 ± 2 per direction) for anyone who wants to compare. Measured (run
+`results/sensitivity/20261109T025540Z-netem-b56aa9`): under Toxiproxy 2.13.0 stock A1 drops from
++21.78 ms to +0.56 ms over A0, and an aiohttp session per call costs 22.8 ms against 21.7 ms
+with a reused connection, so Toxiproxy indeed hides the per-connection cost.
 *Enforced by:* `harness/netem.py`, `harness/netem_proxy.py`.
 
 **M8 — Memory and cold start.**

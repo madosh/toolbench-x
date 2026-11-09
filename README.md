@@ -133,9 +133,65 @@ UTCP protocol. The same runs also reproduce the headline numbers on a different 
 [local](results/sensitivity/20261109T004545Z-local-b56aa9/REPORT.md),
 [netem](results/sensitivity/20261109T005146Z-netem-b56aa9/REPORT.md).
 
+### Sensitivity: does SSE framing cost MCP anything?
+
+In `mcp` 2.3.0's 2026-07-28 mode the default server already answers fast calls with plain JSON;
+SSE is only used if a handler emits a notification or runs past 15 s (ARMS.md, A4j). Arm A4j turns
+on `json_response=True`, which skips that deferral machinery. Commit `70b7b16`, 54,027 calls per
+run, 0 errors:
+
+| Δp50 over A0 | A4 (default) | A4j (`json_response=True`) |
+|---|---|---|
+| same machine, c=1, small | +4.99 ms [+4.97, +5.02] | +4.66 ms [+4.63, +4.69] |
+| 20 ms network, c=1, small | +5.13 ms [+4.68, +5.28] | +4.82 ms [+4.36, +5.00] |
+| 20 ms network, c=8, small | +10.78 ms [+10.55, +11.07] | +9.23 ms [+8.92, +9.54] |
+
+JSON mode trims about 0.3 ms per call at concurrency 1 and up to ~1.5 ms at concurrency 8; it does
+not change the comparison. Reports: [local](results/sensitivity/20261109T022949Z-local-b56aa9/REPORT.md),
+[netem](results/sensitivity/20261109T023636Z-netem-b56aa9/REPORT.md).
+
+### Sensitivity: would Toxiproxy have shown the UTCP penalty?
+
+No. The same arms with `NETEM_IMPL=toxiproxy` (Toxiproxy 2.13.0, 10 ms ± 2 ms each way):
+
+| Across the simulated network | built-in proxy | Toxiproxy |
+|---|---|---|
+| A1, stock UTCP, Δp50 over A0 (c=1, small) | +21.78 ms | +0.56 ms [+0.49, +0.64] |
+| calibration: aiohttp, new session per call | 46.0 ms | 22.8 ms |
+| calibration: aiohttp, reused connection | 23.7 ms | 21.7 ms |
+
+Toxiproxy completes the client's TCP handshake locally and delays only the bytes, so a new
+connection per call costs almost nothing extra and UTCP's network penalty disappears from the
+measurement. That is why the lab's default network model is its own proxy, which charges one round
+trip per new connection (METHODOLOGY M7). Report:
+[toxiproxy](results/sensitivity/20261109T025540Z-netem-b56aa9/REPORT.md).
+
 On the Windows laptop the cost of an async loopback call varied a lot by HTTP library and
 between sessions (httpx p50 ~1.9–5.5 ms, aiohttp keep-alive ~0.7 ms), which moves A0 and every
 httpx hop; its report says so with that run's own calibration numbers.
+
+## Related work
+
+- [mohamedazaddou/mcp-utcp-bench](https://github.com/mohamedazaddou/mcp-utcp-bench) (November
+  2026): ten tools on one machine; MCP over stdio about 2.6–3.5 ms per call against 1.0–1.3 ms for
+  UTCP; discovery and context cost; independently found that the HTTP client library can distort
+  the comparison. Single machine, so it does not show the network effect measured here.
+- [NiharDaily, "MCP vs UTCP: we timed both on the same 10 tools"](https://www.nihardaily.com/posts/mcp-vs-utcp-we-timed-both-on-the-same-10-tools):
+  single-machine timings (UTCP 0.161 ms, plain HTTP 0.162 ms, MCP 0.632 ms).
+- [Stacklok, "MCP server performance: transport protocol matters"](https://stacklok.com/blog/mcp-server-performance-transport-protocol-matters/):
+  MCP Streamable HTTP with shared sessions reached about 10× the throughput of a new session per
+  request, the same lesson as A1 vs A1p on the UTCP side.
+- [TM Dev Lab, MCP server benchmark v2](https://www.tmdevlab.com/mcp-server-performance-benchmark-v2.html):
+  an SDK that always answered stateless calls with SSE paid a fixed ~40 ms on some tools; JSON
+  responses removed it. Sensitivity arm A4j checks the equivalent setting in the Python SDK.
+- [Edoardo Dusi, "Is stateless MCP just REST?"](https://dev.to/aws/is-stateless-mcp-just-rest-i-ran-180-tests-to-find-out-5dib):
+  stateless MCP (2026-07-28) against REST with one model; token differences track description
+  density rather than protocol.
+
+Our single-machine results agree with the first two. What this lab adds is the network profile
+(and the cause of UTCP's extra round trip), a like-for-like cost of governance on both protocols,
+tool choice through UTCP and MCP surfaces, and the method: a byte-identical conformance gate,
+confidence intervals, shuffled rounds and a replication on a second VM.
 
 ## Methodology in one paragraph
 

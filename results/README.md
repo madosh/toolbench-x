@@ -16,3 +16,7 @@ operational output, not measurements (SPEC D20).
 `sensitivity/` holds the two A1p runs (arms A0, A1, A1p, A4) that test whether UTCP's network
 cost comes from the protocol or from the utcp-http plugin's per-call connection. They ran on a
 separate VM at commit `e52d716` and also serve as a replication of the headline numbers.
+
+It also holds three runs at commit `70b7b16` from a third VM: A4j local and netem (MCP with
+`json_response=True`), and a Toxiproxy netem run (arms A0, A1, A1p, A4) that shows Toxiproxy hides
+the per-connection cost that the lab's own proxy charges.
