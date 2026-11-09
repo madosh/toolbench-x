@@ -2,7 +2,7 @@
 
 Source of truth for what this lab builds and every decision taken while building it.
 [METHODOLOGY.md](METHODOLOGY.md) holds the measurement rules; [ARMS.md](ARMS.md) holds the exact
-per-arm configuration; [CLAUDE.md](CLAUDE.md) is the working agreement.
+per-arm configuration; [CONTRIBUTING.md](CONTRIBUTING.md) is the working agreement.
 
 ## 1. Purpose
 

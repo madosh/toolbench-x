@@ -1,8 +1,9 @@
-# CLAUDE.md — working agreement for toolbench-x
+# Contributing to toolbench-x
 
 Read [SPEC.md](SPEC.md) first (what to build), then [METHODOLOGY.md](METHODOLOGY.md) (how
 numbers are made) and [ARMS.md](ARMS.md) (exact per-arm configuration). This file is about
-*how to work here*.
+*how to work here*, for human and AI-assisted contributors alike. Contributions are accepted
+under the project's [Apache-2.0 licence](LICENSE).
 
 ## The one thing that matters
 

@@ -1,0 +1,9 @@
+toolbench-x
+Copyright 2026 Mahmoud Elaskare
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+arms/utcp_pooled_protocol.py contains code derived from utcp-http 1.1.14
+(https://github.com/universal-tool-calling-protocol/python-utcp), licensed under the
+Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/). That file remains under
+MPL-2.0.

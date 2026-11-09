@@ -125,7 +125,7 @@ uv's `exclude-newer`). Every run first proves all arms return byte-identical res
 every round, discards warm-up calls, records every call, and reports p50/p95 deltas over A0
 with 95% bootstrap CIs stratified by round. Overlapping CIs are reported as "no measurable
 difference" — never ranked. Full rules: [METHODOLOGY.md](METHODOLOGY.md). Design and every
-decision taken: [SPEC.md](SPEC.md). Contributor rules: [CLAUDE.md](CLAUDE.md).
+decision taken: [SPEC.md](SPEC.md). Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 
@@ -142,4 +142,6 @@ tests/     offline tests (localhost only)
 
 ## Licence
 
-Not yet chosen — pick one before making the repository public.
+[Apache-2.0](LICENSE), except [`arms/utcp_pooled_protocol.py`](arms/utcp_pooled_protocol.py),
+which is derived from utcp-http and stays under its original MPL-2.0 licence (see
+[NOTICE](NOTICE)).
