@@ -7,13 +7,14 @@ __pycache__/
 .smoke/
 .replay/
 
-# Results: only the committed reference run is tracked, and only its measurement files.
+# Results: only the committed reference and sensitivity runs are tracked, and only their measurement files.
 results/*
 !results/README.md
 !results/reference/
-results/reference/**/logs/
-results/reference/**/audit/
-results/reference/**/tokens_*/
+!results/sensitivity/
+results/**/logs/
+results/**/audit/
+results/**/tokens_*/
 
 # Working documents (project brief, article draft, diagram sources): local only
 docs/

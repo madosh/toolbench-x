@@ -12,3 +12,7 @@ Regenerate any report with `make report RUN=results/reference/<run_id>`.
 Committed per run: the parquet files, `meta.json`, `conformance.json`, `REPORT.md` and the SVG
 charts. Not committed: process logs, the A5/A6 audit logs and the per-size token labs. Those are
 operational output, not measurements (SPEC D20).
+
+`sensitivity/` holds the two A1p runs (arms A0, A1, A1p, A4) that test whether UTCP's network
+cost comes from the protocol or from the utcp-http plugin's per-call connection. They ran on a
+separate VM at commit `e52d716` and also serve as a replication of the headline numbers.

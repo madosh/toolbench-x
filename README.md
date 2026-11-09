@@ -113,6 +113,25 @@ extra call after the right first call (search refinements and a repeated count, 
 fake backend's unrealistic responses; METHODOLOGY threat 9). UTCP's namespaced tool names cost
 about 600 more input tokens per episode (~4%).
 
+### Sensitivity: is UTCP's network cost the protocol or the plugin?
+
+Two more runs on a fresh e2-standard-4 (commit `e52d716`, arms A0, A1, A1p, A4, 72,036 calls
+each, 0 errors) answer it. Across the 20 ms network, one call at a time, small payload:
+
+| Arm | Δp50 over A0 [95% CI] |
+|---|---|
+| A1, stock UTCP (new connection per call) | +21.78 ms [+21.47, +22.08] |
+| A1p, UTCP with one pooled connection | −0.41 ms [−0.96, −0.15] |
+| A4, MCP over HTTP | +4.83 ms [+4.51, +5.05] |
+
+Pooling removes UTCP's whole network penalty in every payload and concurrency cell; A1p sits
+at or just below A0 because aiohttp with a reused connection is slightly faster than A0's httpx
+(see the calibration table). The extra round trip belongs to the `utcp-http` plugin, not to the
+UTCP protocol. The same runs also reproduce the headline numbers on a different VM (A1 +21.78 vs
++21.40 ms, A4 +4.83 vs +4.56 ms). Reports:
+[local](results/sensitivity/20261109T004545Z-local-b56aa9/REPORT.md),
+[netem](results/sensitivity/20261109T005146Z-netem-b56aa9/REPORT.md).
+
 On the Windows laptop the cost of an async loopback call varied a lot by HTTP library and
 between sessions (httpx p50 ~1.9–5.5 ms, aiohttp keep-alive ~0.7 ms), which moves A0 and every
 httpx hop; its report says so with that run's own calibration numbers.
