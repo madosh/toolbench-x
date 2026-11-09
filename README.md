@@ -105,6 +105,13 @@ concurrency 32): the MCP server's pooled httpx connection to the backend was dro
 latency proxy. That hop is written by the lab, not by either protocol; it is listed in the errors
 column and METHODOLOGY's known threats.
 
+The headline local run also carries the **RQ3 mini-run** (`claude-opus-5-5`, 20 tasks × 3
+repeats × 3 tool surfaces, 180 episodes, $11.31). Strict accuracy was 86.7% (native), 85.0%
+(UTCP) and 88.3% (MCP), with overlapping CIs: no measurable difference. Every failure was an
+extra call after the right first call (search refinements and a repeated count, caused by the
+fake backend's unrealistic responses; METHODOLOGY threat 9). UTCP's namespaced tool names cost
+about 600 more input tokens per episode (~4%).
+
 On the Windows laptop the cost of an async loopback call varied a lot by HTTP library and
 between sessions (httpx p50 ~1.9–5.5 ms, aiohttp keep-alive ~0.7 ms), which moves A0 and every
 httpx hop; its report says so with that run's own calibration numbers.

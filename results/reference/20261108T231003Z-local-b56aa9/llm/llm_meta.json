@@ -1,0 +1,14 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "seeds": 3,
+  "arms": [
+    "A0",
+    "A1",
+    "A4"
+  ],
+  "catalogue_size": 40,
+  "golden_sha256": "c33632b5f9fd6bac070fc283c651f437bb452299f95819255c9f83b2c721b04b",
+  "sampling": "provider default (current models reject temperature); seed = repeat index",
+  "tasks": "all"
+}

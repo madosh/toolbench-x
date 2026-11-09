@@ -153,3 +153,8 @@ Generated into every REPORT.md from `meta.json`, plus these standing ones:
 8. Lab-owned keep-alive hops can race: under the netem profile, roughly one call in 100,000
    fails when a pooled upstream connection (MCP server → backend through the latency proxy) is
    closed as it is reused. Failures are kept in the raw data and shown per cell, never dropped.
+9. RQ3 (v0.1): the fake backend's search results have random-word titles and generated `count_*`
+   tools return a stub without a number. In the reference run every "extra call" failure came
+   from the model refining a search or re-asking a count after such a response; its first call
+   was the right tool with the right arguments in all 180 episodes. The strict score is kept as
+   pre-registered; v0.2 makes these responses query-relevant.
