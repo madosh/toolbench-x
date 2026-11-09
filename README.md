@@ -39,6 +39,7 @@ production", anything about scale beyond one machine, or accuracy on tasks unlik
 | A5 | MCP client → gateway (policy + audit) → A4's server → backend | governance |
 | A6 | UTCP client → policy sidecar (policy + audit) → backend | governance |
 | A1p | A1 with one pooled HTTP session instead of one per call | sensitivity only |
+| A4j | A4 with the MCP server set to `json_response=True` | sensitivity only |
 | A2, A7 | UTCP over CLI; Code Mode | planned v0.2 |
 
 [ARMS.md](ARMS.md) gives the exact configuration of each arm. It is written so UTCP and MCP

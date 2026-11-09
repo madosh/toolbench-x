@@ -57,6 +57,7 @@ class Lab(AbstractContextManager["Lab"]):
     work_dir: Path
     size: int = 10
     netem: NetemConfig | None = None
+    json_mcp: bool = False  # also start an MCP HTTP server with json_response=True (sensitivity arm A4j)
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
@@ -125,11 +126,19 @@ class Lab(AbstractContextManager["Lab"]):
         sc_args = ["--port", str(sport), "--upstream", backend_url, "--audit", str(audit / "A6.jsonl")]
         self._spawn("sidecar", ["-m", "policy.sidecar", *sc_args, "--size", size], sport)
 
+        mcp_json_url = ""
+        if self.json_mcp:
+            jport = free_port()
+            json_args = ["--http", "--json-response", "--port", str(jport), "--backend", backend_url, "--size", size]
+            self._spawn("mcp_http_json", ["-m", "arms.mcp_server", *json_args], jport)
+            mcp_json_url = f"http://127.0.0.1:{jport}/mcp"
+
         self.endpoints = Endpoints(
             backend_url=backend_url,
             mcp_url=mcp_url,
             gateway_url=f"http://127.0.0.1:{gport}/mcp",
             sidecar_url=f"http://127.0.0.1:{sport}",
+            mcp_json_url=mcp_json_url,
             catalogue_size=self.size,
         )
 

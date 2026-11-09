@@ -84,7 +84,7 @@ def _tokens(config: BenchConfig, run_dir: Path, provider_tokens: bool) -> list[d
         provider_count = AnthropicProvider().count_tool_tokens
     rows: list[dict[str, Any]] = []
     for size in config.token_sizes:
-        with Lab(run_dir / f"tokens_{size}", size=size) as lab:
+        with Lab(run_dir / f"tokens_{size}", size=size, json_mcp="A4j" in config.arms) as lab:
             rows += asyncio.run(
                 with_arms(
                     lab.endpoints, config.arms, lambda a, s=size: tokens.collect(a, s, provider_count=provider_count)
@@ -102,7 +102,7 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
     meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
 
-    with Lab(run_dir, size=config.catalogue_size, netem=netem) as lab:
+    with Lab(run_dir, size=config.catalogue_size, netem=netem, json_mcp="A4j" in config.arms) as lab:
         meta["netem_impl"] = lab.netem_impl
         meta["netem"] = asdict(netem) if netem else None
         out = asyncio.run(_measure(config, lab, run_dir))

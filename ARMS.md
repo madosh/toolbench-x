@@ -58,6 +58,19 @@ round trip a property of UTCP or of the `utcp-http` plugin, which opens a new
   client uses for factory protocols. `tests/test_pooled_utcp.py` checks A1 stays stock.
 - Run it with `python -m harness.bench --profile netem --arms A0,A1,A1p,A4`.
 
+## A4j — MCP Streamable HTTP with `json_response=True` — **sensitivity arm**
+
+Not part of the default run. A4 with one change: its own MCP server process started with
+`streamable_http_app(stateless_http=True, json_response=True)`.
+
+What it tests is narrower than "SSE vs JSON". In `mcp` 2.3.0's 2026-07-28 mode the default server
+(`json_response=False`) does not commit to `text/event-stream` up front: it runs the handler as a
+sibling task and only switches to SSE if the handler emits a notification or runs past 15 s. A
+fast tool call is answered with plain `application/json` either way
+(`tests/test_json_mcp.py` pins this). So A4 never pays SSE framing in this lab; A4j − A4 measures
+the cost of the deferral machinery (the extra task and memory stream). Run it with
+`python -m harness.bench --profile local --arms A0,A4,A4j`.
+
 ## A2 — UTCP over CLI call templates — **planned (v0.2)**
 
 Same operations as a local CLI wrapper invoked per call through `utcp-cli`.

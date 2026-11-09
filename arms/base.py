@@ -20,6 +20,7 @@ class Endpoints:
     mcp_url: str = ""  # A4: Streamable HTTP MCP server
     gateway_url: str = ""  # A5: gateway in front of the MCP server
     sidecar_url: str = ""  # A6: policy sidecar in front of the backend
+    mcp_json_url: str = ""  # A4j (sensitivity): MCP server with json_response=True
     catalogue_size: int = 10
     env: dict[str, str] = field(default_factory=dict)  # extra env for child processes (A3)
 

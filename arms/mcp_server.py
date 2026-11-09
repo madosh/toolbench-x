@@ -67,6 +67,9 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--backend", required=True)
     parser.add_argument("--size", type=int, default=10)
+    parser.add_argument(
+        "--json-response", action="store_true", help="plain JSON responses instead of SSE (sensitivity arm A4j only)"
+    )
     args = parser.parse_args()
 
     server = build_server(args.backend, args.size)
@@ -75,7 +78,7 @@ def main() -> None:
         return
     import uvicorn
 
-    app = server.streamable_http_app(stateless_http=True)
+    app = server.streamable_http_app(stateless_http=True, json_response=args.json_response)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
 
 

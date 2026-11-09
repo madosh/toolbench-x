@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from arms.a0_direct import DirectArm
 from arms.base import Arm, Endpoints
-from arms.mcp_arms import a3, a4, a5
+from arms.mcp_arms import a3, a4, a4j, a5
 from arms.quiet import quiet_logging
 from arms.utcp_http import a1, a1p, a6
 
@@ -18,9 +18,10 @@ ARMS: dict[str, Callable[[Endpoints], Arm]] = {
     "A5": a5,
     "A6": a6,
 }
-# Not part of the default run: answers one question about A1 (is its network cost the plugin's
-# per-call session or the protocol?). Select explicitly, e.g. `--arms A0,A1,A1p,A4`.
-SENSITIVITY_ARMS: dict[str, Callable[[Endpoints], Arm]] = {"A1p": a1p}
+# Not part of the default run; each answers one question about an arm. Select explicitly.
+#   A1p: is A1's network cost the plugin's per-call session or the protocol?  (--arms A0,A1,A1p,A4)
+#   A4j: what does SSE framing cost A4, compared with json_response=True?     (--arms A0,A4,A4j)
+SENSITIVITY_ARMS: dict[str, Callable[[Endpoints], Arm]] = {"A1p": a1p, "A4j": a4j}
 PLANNED_ARMS: dict[str, str] = {"A2": "UTCP over CLI call templates", "A7": "Code Mode"}
 GOVERNANCE_PAIRS: tuple[tuple[str, str], ...] = (("A1", "A6"), ("A4", "A5"))
 

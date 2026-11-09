@@ -242,5 +242,6 @@ tests/     offline tests (localhost only, no keys)
 | D17 | Every run also measures HTTP client floors (httpx, httpx2, aiohttp keep-alive, aiohttp session-per-call) — `calibration.parquet` | Arms differ in HTTP library as well as protocol; on the dev laptop httpx async alone cost ~5 ms per loopback call. Readers must be able to separate the two. |
 | D18 | A0 stays plain httpx (as briefed) and every HTTP hop the lab writes itself uses httpx | One library for all lab-owned hops; protocol SDKs keep what they ship. The calibration table shows the consequence. |
 | D19 | LLM via the official `anthropic` SDK (lazy import), no sampling params, no refusal fallback | See §10. |
+| D22 | Sensitivity arm A4j: A4's server with `json_response=True`, its own process, started only when selected | Answers the likely reviewer question about SSE framing; in this SDK it isolates the deferred-SSE machinery. |
 | D21 | Sensitivity arm A1p: A1 with one pooled aiohttp session, selected explicitly, never in the default run | Tests whether A1's network cost belongs to the protocol or to the plugin's per-call session. |
 | D20 | Audit logs and process logs of a run are not committed | They are operational output, not measurements (A5/A6 audit lines are verified by `test_policy_parity`). |

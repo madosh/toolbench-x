@@ -90,5 +90,12 @@ def a4(endpoints: Endpoints) -> McpArm:
     return McpArm("A4", endpoints.mcp_url)
 
 
+def a4j(endpoints: Endpoints) -> McpArm:
+    """A4 with the server's json_response=True (sensitivity arm; needs Lab(json_mcp=True))."""
+    if not endpoints.mcp_json_url:
+        raise ValueError("A4j needs a lab started with json_mcp=True")
+    return McpArm("A4j", endpoints.mcp_json_url)
+
+
 def a5(endpoints: Endpoints) -> McpArm:
     return McpArm("A5", endpoints.gateway_url)
