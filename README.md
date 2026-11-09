@@ -97,7 +97,9 @@ SVG charts. Reports are generated from the parquet files only and never edited b
 | [`20261108T232129Z-netem-b56aa9`](results/reference/20261108T232129Z-netem-b56aa9/REPORT.md) | same VM | netem (20 ms ± 5 ms RTT) | **headline** |
 | [`20261107T160451Z-local-5bb9e5`](results/reference/20261107T160451Z-local-5bb9e5/REPORT.md) | Windows 11 laptop | local | development only — do not quote |
 
-Both headline runs come from commit `9ca078b` with a clean working tree, 108,054 measured calls
+Both headline runs come from commit `c6e269f` (recorded in their `meta.json` as `9ca078b`, its
+hash before a message-only history rewrite; see [COMMIT_MAP.md](results/reference/COMMIT_MAP.md))
+with a clean working tree, 108,054 measured calls
 each, and passed the conformance gate. The netem run has one failed call (A5, small payload,
 concurrency 32): the MCP server's pooled httpx connection to the backend was dropped through the
 latency proxy. That hop is written by the lab, not by either protocol; it is listed in the errors
