@@ -145,8 +145,11 @@ Generated into every REPORT.md from `meta.json`, plus these standing ones:
    (no loss, no bandwidth cap).
 5. Bootstrap assumes calls within a round are exchangeable; serial correlation inside a
    block can make CIs slightly narrow.
-6. Windows: httpx's async client is pathologically slow there (M14). Windows runs are for
-   development; headline numbers come from a Linux VM.
+6. Windows: async HTTP client cost there is high and varies between sessions (M14). Windows
+   runs are for development; headline numbers come from a Linux VM.
 7. Arms differ in HTTP client library as shipped (aiohttp for utcp-http, httpx2 for the MCP
    SDK, httpx for A0 and lab-owned hops); see the calibration table before attributing a
    delta to the protocol.
+8. Lab-owned keep-alive hops can race: under the netem profile, roughly one call in 100,000
+   fails when a pooled upstream connection (MCP server → backend through the latency proxy) is
+   closed as it is reused. Failures are kept in the raw data and shown per cell, never dropped.

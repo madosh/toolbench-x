@@ -79,8 +79,9 @@ SVG charts. Reports are generated from the parquet files only and never edited b
 
 ## How to reproduce publishable numbers
 
-1. **Use a clean Linux VM**, not a laptop (the reference setup is a GCP `e2-standard-4`). State
-   the machine; `meta.json` records it anyway.
+1. **Use a clean Linux VM**, not a laptop (the reference setup is a GCP `e2-standard-4`, Ubuntu
+   24.04). State the machine; `meta.json` records it anyway. Keep the checkout clean: put any
+   helper scripts and logs outside the repo, or the run is stamped `+dirty`.
 2. Run `make bench PROFILE=local`, then `make bench PROFILE=netem`.
 3. Read the **HTTP client floors** table before attributing any delta to a protocol: arms differ
    in HTTP library as shipped (utcp-http uses aiohttp with a new session per call, the MCP SDK
@@ -88,14 +89,23 @@ SVG charts. Reports are generated from the parquet files only and never edited b
 4. Optionally `make bench-llm` for RQ3, and `python -m llm.run --out results/<run_id>/llm`
    followed by `make report RUN=results/<run_id>` to fold it into that run's report.
 
-## The committed reference run
+## Committed reference runs
 
-`results/reference/` holds one run from the development laptop (Windows 11, AMD Ryzen AI Z2
-Extreme). **It demonstrates the pipeline; its numbers are not headline numbers.** On that
-machine the cost of an async loopback call varied a lot by HTTP library and between runs
-(httpx p50 from ~1.9 ms to ~5.5 ms across sessions, aiohttp keep-alive ~0.7 ms), which moves
-A0 and every httpx hop. The report flags this under "Threats to validity" with that run's own
-calibration numbers. Replace it with a VM run before publishing.
+| Run | Machine | Profile | Use |
+|---|---|---|---|
+| [`20261108T231003Z-local-b56aa9`](results/reference/20261108T231003Z-local-b56aa9/REPORT.md) | GCP e2-standard-4 (4 vCPU Intel Xeon @ 2.20 GHz, 16 GB), Ubuntu 24.04 | local | **headline** |
+| [`20261108T232129Z-netem-b56aa9`](results/reference/20261108T232129Z-netem-b56aa9/REPORT.md) | same VM | netem (20 ms ± 5 ms RTT) | **headline** |
+| [`20261107T160451Z-local-5bb9e5`](results/reference/20261107T160451Z-local-5bb9e5/REPORT.md) | Windows 11 laptop | local | development only — do not quote |
+
+Both headline runs come from commit `9ca078b` with a clean working tree, 108,054 measured calls
+each, and passed the conformance gate. The netem run has one failed call (A5, small payload,
+concurrency 32): the MCP server's pooled httpx connection to the backend was dropped through the
+latency proxy. That hop is written by the lab, not by either protocol; it is listed in the errors
+column and METHODOLOGY's known threats.
+
+On the Windows laptop the cost of an async loopback call varied a lot by HTTP library and
+between sessions (httpx p50 ~1.9–5.5 ms, aiohttp keep-alive ~0.7 ms), which moves A0 and every
+httpx hop; its report says so with that run's own calibration numbers.
 
 ## Methodology in one paragraph
 
