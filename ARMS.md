@@ -41,6 +41,23 @@ Versions: `utcp==1.2.0`, `utcp-http==1.1.14`, `mcp==2.3.0` (protocol revision 20
 - No client-side tuning. Note: `utcp-http` opens a new `aiohttp.ClientSession` per call, so
   there is no connection reuse; this is measured as shipped.
 
+## A1p — UTCP with a pooled HTTP session — **sensitivity arm**
+
+Not part of the default run. It answers one question about A1: across a network, is A1's extra
+round trip a property of UTCP or of the `utcp-http` plugin, which opens a new
+`aiohttp.ClientSession` per call?
+
+- Identical to A1 (same manual, same client, same call templates), except that its client uses
+  `PooledHttpCommunicationProtocol` (`arms/utcp_pooled_protocol.py`) for `http` templates:
+  one `aiohttp.ClientSession` kept for the client's lifetime, with a `DummyCookieJar` so no
+  state carries between calls. `call_tool` is the upstream method line for line except where
+  the session comes from; that file stays under the upstream MPL-2.0 licence.
+- A UTCP user would register such a protocol process-wide with
+  `register_communication_protocol_factory("http", ...)`. In this harness that would also change
+  A1 and A6, so A1p adopts it on its own client through the same per-client mechanism the UTCP
+  client uses for factory protocols. `tests/test_pooled_utcp.py` checks A1 stays stock.
+- Run it with `python -m harness.bench --profile netem --arms A0,A1,A1p,A4`.
+
 ## A2 — UTCP over CLI call templates — **planned (v0.2)**
 
 Same operations as a local CLI wrapper invoked per call through `utcp-cli`.

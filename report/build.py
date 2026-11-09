@@ -17,9 +17,17 @@ from report import charts
 from report.charts import Interval3
 
 BASE = "A0"
-PROTOCOL_PAIRS = (("A1", "A4"), ("A6", "A5"), ("A1", "A3"))
+PROTOCOL_PAIRS = (("A1", "A4"), ("A6", "A5"), ("A1", "A3"), ("A1p", "A4"), ("A1p", "A1"))
 GOVERNANCE = (("UTCP + sidecar (A6 − A1)", "A1", "A6"), ("MCP + gateway (A5 − A4)", "A4", "A5"))
-SURFACES = {"A0": "native (no protocol)", "A1": "UTCP", "A3": "MCP", "A4": "MCP", "A5": "MCP", "A6": "UTCP"}
+SURFACES = {
+    "A0": "native (no protocol)",
+    "A1": "UTCP",
+    "A1p": "UTCP (pooled)",
+    "A3": "MCP",
+    "A4": "MCP",
+    "A5": "MCP",
+    "A6": "UTCP",
+}
 
 
 def _rows(path: Path) -> list[dict[str, Any]]:

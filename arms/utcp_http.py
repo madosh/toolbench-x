@@ -64,8 +64,29 @@ class UtcpHttpArm:
         return {}
 
 
+class PooledUtcpHttpArm(UtcpHttpArm):
+    """A1p — A1 with a pooled HTTP protocol installed on this client only (sensitivity arm).
+
+    A UTCP user would register the pooled protocol process-wide with
+    `register_communication_protocol_factory("http", ...)`. Here A1 and A6 share the harness
+    process, so the protocol is adopted by this one client instead, through the same
+    per-client mechanism the UTCP client uses for factory-registered protocols.
+    """
+
+    async def setup(self) -> None:
+        from arms.utcp_pooled_protocol import PooledHttpCommunicationProtocol
+
+        await super().setup()
+        assert self._client is not None
+        self._client._adopt("http", PooledHttpCommunicationProtocol)  # noqa: SLF001 - see docstring
+
+
 def a1(endpoints: Endpoints) -> UtcpHttpArm:
     return UtcpHttpArm("A1", endpoints.backend_url.rstrip("/") + "/utcp")
+
+
+def a1p(endpoints: Endpoints) -> UtcpHttpArm:
+    return PooledUtcpHttpArm("A1p", endpoints.backend_url.rstrip("/") + "/utcp")
 
 
 def a6(endpoints: Endpoints) -> UtcpHttpArm:

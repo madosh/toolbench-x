@@ -113,6 +113,7 @@ Only settings that differ from a library default are listed.
 | A4, A5 | MCP server `json_response` | `False` (SSE framing) | `False` (unchanged) | Listed because it is the obvious knob to tune. Left at default; a JSON-response sensitivity run is planned for v0.2. |
 | A3 | stdio server command | — | `python -m arms.mcp_server --stdio` | Needed to work at all. |
 | A1, A6 | UTCP manual call template | — | `http`, `GET <base>/utcp` | Needed to work at all. |
+| A1p (sensitivity only) | utcp-http session handling | new `ClientSession` per call | one pooled session, `DummyCookieJar` | Deliberately non-default: the arm exists to measure what A1's per-call session costs. Never part of a headline comparison. |
 | all | root + library loggers | INFO once `utcp` is imported | WARNING | `utcp` calls `logging.basicConfig(level=INFO)` at import, which makes every HTTP library in the process log every request. Reset for all arms alike (`arms/quiet.py`) so no arm pays log formatting cost that a real deployment would configure away. |
 
 Settings that are *not* tuned and are worth knowing:
