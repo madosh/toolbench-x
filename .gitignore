@@ -14,3 +14,6 @@ results/*
 results/reference/**/logs/
 results/reference/**/audit/
 results/reference/**/tokens_*/
+
+# Working documents (project brief, article draft, diagram sources): local only
+docs/
