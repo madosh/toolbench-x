@@ -1,13 +1,20 @@
 # results/
 
 Every `make bench` writes `results/<run_id>/` here. The directory is gitignored except for
-`reference/`, which holds the committed runs listed in the main README:
+`reference/` and `sensitivity/`, which hold the committed runs listed in the main README.
+`reference/` holds:
 
 - two **headline** runs (local and netem) from a GCP e2-standard-4 VM at a clean commit;
 - one Windows development-laptop run, kept to show the pipeline and its Windows caveats — not
   a source of quotable numbers.
 
 Regenerate any report with `make report RUN=results/reference/<run_id>`.
+
+All committed runs were measured with 3 rounds per cell. Their parquet files are untouched; their
+reports were regenerated on 2026-11-10 after the interval method changed from a bootstrap over
+single calls to a t-interval over per-round deltas (METHODOLOGY M5, SPEC D23). Expect wide
+intervals: three rounds are weak evidence for any delta under about half a millisecond. None of
+them uses the `netem-remote` placement yet.
 
 Committed per run: the parquet files, `meta.json`, `conformance.json`, `REPORT.md` and the SVG
 charts. Not committed: process logs, the A5/A6 audit logs and the per-size token labs. Those are

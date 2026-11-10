@@ -4,6 +4,7 @@ python -m report results/<run_id>
 """
 
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
@@ -70,7 +71,17 @@ def _fmt(x: float) -> str:
 
 
 def _ci(ci: Interval | None) -> str:
-    return "—" if ci is None else f"{ci.point:+.3f} [{ci.lo:+.3f}, {ci.hi:+.3f}]"
+    if ci is None:
+        return "—"
+    if not math.isfinite(ci.lo):
+        return f"{ci.point:+.3f} [one round: no interval]"
+    return f"{ci.point:+.3f} [{ci.lo:+.3f}, {ci.hi:+.3f}]"
+
+
+def _bar(label: str, ci: Interval) -> Interval3:
+    """Chart mark for an interval; an unbounded one (single round) is drawn as its point only."""
+    lo, hi = (ci.lo, ci.hi) if math.isfinite(ci.lo) else (ci.point, ci.point)
+    return Interval3(label, ci.point, lo, hi)
 
 
 def _table(header: list[str], rows: list[list[str]]) -> str:
@@ -91,9 +102,10 @@ def section_rq1(lat: Latencies, blocks: list[dict[str, Any]], out_dir: Path) -> 
     parts = [
         "## RQ1 — Transport overhead (delta over A0)",
         "",
-        "Δ = percentile(arm) − percentile(A0) in **ms**, same payload and concurrency, with 95% "
-        "bootstrap CIs (stratified by round). A CI containing 0 reads *no measurable overhead*. "
-        "Absolute HDR percentiles are in the appendix.",
+        "Δ = percentile(arm) − percentile(A0) in **ms**, same payload and concurrency, taken inside "
+        "each round and averaged over rounds; the 95% CI is a t-interval over those per-round deltas, "
+        "so it reflects how much the result moves from round to round. A CI containing 0 reads "
+        "*no measurable overhead*. Absolute HDR percentiles (all rounds pooled) are in the appendix.",
         "",
     ]
     facets50: dict[str, list[Interval3]] = {}
@@ -116,7 +128,7 @@ def section_rq1(lat: Latencies, blocks: list[dict[str, Any]], out_dir: Path) -> 
                 ]
             )
             if d50:
-                f50.append(Interval3(arm, d50.point, d50.lo, d50.hi))
+                f50.append(_bar(arm, d50))
         base_tput = tput.get((BASE, payload, conc), float("nan"))
         parts += [
             f"### payload={payload}, concurrency={conc}  (A0 throughput {base_tput:.0f} req/s)",
@@ -166,7 +178,7 @@ def section_rq5(lat: Latencies, out_dir: Path) -> str:
         labels.append(f"{payload} · c={conc}")
         for name, ci in cis.items():
             assert ci is not None
-            pairs[name].append(Interval3(name, ci.point, ci.lo, ci.hi))
+            pairs[name].append(_bar(name, ci))
         verdict = (
             "no measurable difference"
             if c1.overlaps(c2)
@@ -364,10 +376,28 @@ def threats(meta: dict[str, Any], conformance: dict[str, Any], calib: list[dict[
         + env["packages"].get("mcp", "?")
         + ").",
         "Arms differ in HTTP client library (see the calibration table); that cost is part of each arm as shipped.",
-        "Bootstrap treats calls inside a round as exchangeable; serial correlation can make CIs slightly narrow.",
+        f"Intervals are t-intervals over {cfg['rounds']} rounds of one run"
+        + (" (few rounds: wide intervals, weak evidence for small deltas)" if cfg["rounds"] < 6 else "")
+        + ": they cover round-to-round drift on this machine, not differences between machines or days.",
     ]
     if meta.get("netem_impl") not in (None, "none"):
-        items.append(f"Network model: `{meta['netem_impl']}` proxy, latency only (no loss, no bandwidth cap).")
+        at = (meta.get("netem") or {}).get("at", "backend")
+        where = (
+            "in front of the backend (tools remote, protocol servers next to the agent)"
+            if at == "backend"
+            else "in front of each client's first hop (protocol servers remote, next to the tools)"
+        )
+        handshake = (
+            "A new connection costs one round trip (plain TCP); HTTPS would add at least one more for TLS, "
+            "so the cost of opening a connection per call is understated."
+            if meta["netem_impl"] == "builtin"
+            else "This proxy delays bytes but not connection setup, so opening a connection per call is "
+            "not charged at all (METHODOLOGY M7)."
+        )
+        items.append(
+            f"Network model: `{meta['netem_impl']}` proxy {where}; latency only (no loss, no bandwidth cap). "
+            + handshake
+        )
     if env["os"].lower().startswith("windows"):
         items.insert(
             0,

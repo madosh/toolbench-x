@@ -14,7 +14,7 @@ Planned for v0.2: arms A2 (UTCP over CLI) and A7 (Code Mode); RQ4 failure modes;
 
 ## RQ1 — Transport overhead (delta over A0)
 
-Δ = percentile(arm) − percentile(A0) in **ms**, same payload and concurrency, with 95% bootstrap CIs (stratified by round). A CI containing 0 reads *no measurable overhead*. Absolute HDR percentiles are in the appendix.
+Δ = percentile(arm) − percentile(A0) in **ms**, same payload and concurrency, taken inside each round and averaged over rounds; the 95% CI is a t-interval over those per-round deltas, so it reflects how much the result moves from round to round. A CI containing 0 reads *no measurable overhead*. Absolute HDR percentiles (all rounds pooled) are in the appendix.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="rq1_p50_delta-dark.svg"><img alt="p50 latency delta over A0 per arm with 95% CIs, one panel per payload and concurrency" src="rq1_p50_delta-light.svg"></picture>
 
@@ -22,71 +22,71 @@ Planned for v0.2: arms A2 (UTCP over CLI) and A7 (Code Mode); RQ4 failure modes;
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +4.994 [+4.969, +5.023] | +5.873 [+5.782, +5.991] | measurable overhead | 142 | 0 |
-| A4j | +4.664 [+4.630, +4.690] | +5.598 [+5.440, +5.659] | measurable overhead | 151 | 0 |
+| A4 | +4.976 [+4.415, +5.536] | +5.854 [+4.597, +7.111] | measurable overhead | 142 | 0 |
+| A4j | +4.618 [+3.568, +5.668] | +5.429 [+4.018, +6.840] | measurable overhead | 151 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=small, concurrency=8  (A0 throughput 505 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +20.434 [+19.982, +20.833] | +44.449 [+41.768, +47.475] | measurable overhead | 233 | 0 |
-| A4j | +14.860 [+14.353, +15.470] | +45.760 [+40.363, +48.515] | measurable overhead | 267 | 0 |
+| A4 | +20.136 [+13.518, +26.753] | +43.931 [+28.659, +59.202] | measurable overhead | 233 | 0 |
+| A4j | +14.882 [+9.201, +20.563] | +44.310 [+30.659, +57.960] | measurable overhead | 267 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=small, concurrency=32  (A0 throughput 270 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +40.301 [+33.239, +45.618] | +20.115 [-6.163, +49.333] | measurable overhead | 220 | 0 |
-| A4j | +24.289 [+16.688, +29.928] | -12.484 [-34.565, +8.793] | measurable overhead | 239 | 0 |
+| A4 | +37.873 [-2.057, +77.803] | +24.281 [-136.925, +185.487] | no measurable overhead | 220 | 0 |
+| A4j | +21.812 [-21.065, +64.689] | -8.157 [-189.289, +172.975] | no measurable overhead | 239 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=medium, concurrency=1  (A0 throughput 471 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +4.767 [+4.721, +4.798] | +4.317 [+4.254, +4.402] | measurable overhead | 142 | 0 |
-| A4j | +4.354 [+4.310, +4.382] | +4.364 [+4.227, +4.451] | measurable overhead | 149 | 0 |
+| A4 | +4.658 [+3.298, +6.017] | +4.967 [+2.768, +7.165] | measurable overhead | 142 | 0 |
+| A4j | +4.259 [+2.965, +5.553] | +5.018 [+3.254, +6.782] | measurable overhead | 149 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=medium, concurrency=8  (A0 throughput 381 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +20.592 [+19.776, +21.146] | +41.600 [+38.627, +44.510] | measurable overhead | 232 | 0 |
-| A4j | +15.224 [+14.382, +15.811] | +42.334 [+38.910, +46.731] | measurable overhead | 261 | 0 |
+| A4 | +19.913 [+17.734, +22.093] | +42.571 [+38.545, +46.597] | measurable overhead | 232 | 0 |
+| A4j | +14.558 [+6.796, +22.320] | +44.358 [+29.240, +59.475] | measurable overhead | 261 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=medium, concurrency=32  (A0 throughput 274 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +41.748 [+35.366, +46.660] | +46.917 [+4.754, +67.287] | measurable overhead | 198 | 0 |
-| A4j | +26.357 [+20.562, +33.450] | -0.020 [-34.721, +30.777] | measurable overhead | 224 | 0 |
+| A4 | +39.358 [+0.047, +78.669] | +47.086 [-137.269, +231.440] | measurable overhead | 198 | 0 |
+| A4j | +24.509 [-35.799, +84.816] | +5.266 [-197.691, +208.222] | no measurable overhead | 224 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=large, concurrency=1  (A0 throughput 278 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +6.087 [+6.041, +6.118] | +6.809 [+6.694, +6.928] | measurable overhead | 103 | 0 |
-| A4j | +5.897 [+5.862, +5.939] | +6.867 [+6.689, +7.019] | measurable overhead | 103 | 0 |
+| A4 | +6.066 [+4.792, +7.340] | +6.709 [+4.747, +8.671] | measurable overhead | 103 | 0 |
+| A4j | +5.887 [+4.732, +7.043] | +6.879 [+5.122, +8.637] | measurable overhead | 103 | 0 |
 
-- p50: A4j lower than A4
+- p50: A4j vs A4: no measurable difference
 
 ### payload=large, concurrency=8  (A0 throughput 284 req/s)
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +20.169 [+19.742, +20.545] | +38.619 [+36.417, +42.730] | measurable overhead | 186 | 0 |
-| A4j | +20.734 [+20.245, +21.119] | +33.485 [+29.743, +38.310] | measurable overhead | 196 | 0 |
+| A4 | +18.068 [+2.913, +33.223] | +44.745 [+31.726, +57.764] | measurable overhead | 186 | 0 |
+| A4j | +18.297 [+0.685, +35.910] | +38.644 [+24.176, +53.113] | measurable overhead | 196 | 0 |
 
 - p50: A4j vs A4: no measurable difference
 
@@ -94,8 +94,8 @@ Planned for v0.2: arms A2 (UTCP over CLI) and A7 (Code Mode); RQ4 failure modes;
 
 | arm | Δp50 ms [95% CI] | Δp95 ms [95% CI] | p50 reading | throughput req/s | errors |
 |---|---|---|---|---|---|
-| A4 | +43.796 [+35.061, +54.854] | -8.977 [-55.779, +35.305] | measurable overhead | 164 | 0 |
-| A4j | +46.286 [+37.219, +55.710] | -45.487 [-81.324, -7.196] | measurable overhead | 170 | 0 |
+| A4 | +45.300 [+38.943, +51.657] | -18.419 [-212.622, +175.783] | measurable overhead | 164 | 0 |
+| A4j | +44.535 [-7.626, +96.696] | -57.254 [-318.430, +203.921] | no measurable overhead | 170 | 0 |
 
 - p50: A4j vs A4: no measurable difference
 
@@ -171,7 +171,7 @@ _Governance arms were not part of this run._
 - Fake backend with near-zero server work: protocol overhead is maximally visible.
 - Python SDKs only (utcp 1.2.0, mcp 2.3.0).
 - Arms differ in HTTP client library (see the calibration table); that cost is part of each arm as shipped.
-- Bootstrap treats calls inside a round as exchangeable; serial correlation can make CIs slightly narrow.
+- Intervals are t-intervals over 3 rounds of one run (few rounds: wide intervals, weak evidence for small deltas): they cover round-to-round drift on this machine, not differences between machines or days.
 
 ## Appendix — absolute latencies (HDR, ms)
 
