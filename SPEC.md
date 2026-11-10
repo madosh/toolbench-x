@@ -160,12 +160,14 @@ same check.
 |---|---|
 | `local` | everything on loopback, no added latency |
 | `netem` | a latency proxy in front of the backend: **20 ms ± 5 ms RTT** (10 ms ± 2.5 ms each direction). Every arm reaches the backend through it, so each arm crosses the simulated network exactly once on its way to the tools. Default: the built-in asyncio proxy `harness/netem_proxy.py`, which also charges one RTT per new connection; `NETEM_IMPL=toxiproxy` uses Toxiproxy (`toxiproxy-server` on PATH or `TOXIPROXY_URL`). Why the default differs from the brief: METHODOLOGY M7. `meta.json` records which one ran. |
+| `netem-remote` | the same delay, placed in front of whatever each client talks to first (backend, MCP HTTP server, gateway, sidecar: one proxy each); those servers reach the backend directly. Models protocol servers deployed remotely, next to the tools. Built-in proxy only. |
 | `smoke` | CI sized: few calls, for pipeline checks only — never reported as results |
 
-*Decision:* the network sits between the protocol layer and the backend, not between the
-harness and the protocol server, because in the deployments the article discusses the tools'
-backend is remote while the MCP server or sidecar runs near the agent. Placing it on the
-client side instead is a v0.2 variant.
+*Decision:* two placements, because the placement decides whose code makes the network hop.
+In `netem` the tools' backend is remote while the MCP server or sidecar runs near the agent, so
+the MCP arms cross the network inside the lab's own server code. In `netem-remote` the protocol
+servers are remote, so each protocol's client library crosses it. Neither is "the" deployment;
+a claim about one does not transfer to the other. A3's stdio server is local in both.
 
 ## 10. LLM arms (RQ3, opt-in)
 
@@ -215,7 +217,7 @@ policy/    policy.yaml, engine, audit, sidecar (A6), gateway (A5)
 harness/   lab, runner, conformance, stats, rss, footprint, tokens, netem proxy, bench CLI
 llm/       providers, golden set, agent loop, scorer, replay
 report/    REPORT.md + SVG generation
-results/   gitignored except the committed reference run
+results/   gitignored except the committed reference and sensitivity runs
 tests/     offline tests (localhost only, no keys)
 ```
 
@@ -226,14 +228,14 @@ tests/     offline tests (localhost only, no keys)
 | D1 | Repo lives in `utcp_vs_mcp/`, project name `toolbench-x` | The empty directory the session was pointed at. |
 | D2 | Python ≥ 3.12; developed on 3.13 | numpy 2.5 needs ≥ 3.12. |
 | D3 | Pins: exact `==` versions + `uv.lock` + `[tool.uv] exclude-newer = 2026-10-24` | Enforces the 14-day rule for transitive deps, not just direct ones. |
-| D4 | 2,000 measured calls per cell **in total**, split evenly over 3 rounds; 200 warm-up calls per block discarded | Scope cut; per-block warm-up because interleaving switches arms between blocks. |
+| D4 | 2,000 measured calls per cell **in total**, split evenly over 10 rounds (3 until D23); 200 warm-up calls per block discarded | Scope cut; per-block warm-up because interleaving switches arms between blocks. |
 | D5 | Latency is end-to-end at the caller: from `arm.call()` until a decoded JSON value is returned | That is what an agent waits for; every arm pays its own decode. |
 | D6 | Every arm uses its library's defaults except what ARMS.md lists under "Configuration per arm" | No arm gets tuning the others don't. |
 | D7 | MCP server returns one `TextContent` with the backend body; no `outputSchema`, no `structuredContent`; UTCP tools carry no `outputs`, no `tags` | Same information on both surfaces; avoids doubling MCP payloads with a second copy. |
 | D8 | MCP client pinned with `mode="2026-07-28"` | Guarantees the revision under test instead of whatever `auto` negotiates. |
 | D9 | Model-facing tools use Anthropic's shape `{name, description, input_schema}`; UTCP's `manual.tool` names are mapped to `manual__tool` | Dots are not valid in provider tool names. |
 | D10 | Token counts: tiktoken `o200k_base` always; Anthropic `count_tokens` only with a key, opt-in | Offline-by-default; o200k as the common yardstick. |
-| D11 | Bootstrap: 2,000 resamples, stratified by round, percentile CIs, fixed seed | Rounds are the unit of drift; stratifying respects the design. |
+| D11 | ~~Bootstrap over single calls: 2,000 resamples, stratified by round~~ — superseded by D23; the cluster bootstrap for RQ3 stays | Rounds are the unit of drift; stratifying by them was not enough (D23). |
 | D12 | Netem proxy runs as its own process | So it does not steal CPU from the harness event loop. |
 | D13 | Only one LLM provider wired live in v0.1 | Scope cut ("1 model"); the interface is provider-agnostic. |
 | D14 | Netem default is the built-in proxy, not Toxiproxy | Toxiproxy does not charge TCP handshakes, which would favour the arm that reconnects per call (METHODOLOGY M7). |
@@ -245,3 +247,6 @@ tests/     offline tests (localhost only, no keys)
 | D22 | Sensitivity arm A4j: A4's server with `json_response=True`, its own process, started only when selected | Answers the likely reviewer question about SSE framing; in this SDK it isolates the deferred-SSE machinery. |
 | D21 | Sensitivity arm A1p: A1 with one pooled aiohttp session, selected explicitly, never in the default run | Tests whether A1's network cost belongs to the protocol or to the plugin's per-call session. |
 | D20 | Audit logs and process logs of a run are not committed | They are operational output, not measurements (A5/A6 audit lines are verified by `test_policy_parity`). |
+| D23 | Latency CIs are t-intervals over per-round deltas; default 10 rounds of 200 calls instead of 3 of 667 | Resampling single calls gave intervals about ten times narrower than the spread between rounds and between runs (A4 on one machine type: +4.42, +4.82, +4.99 ms, each ±0.03). The round is the independent unit. Committed runs keep their 3 rounds; their reports were regenerated with the new interval. |
+| D24 | Second network placement, `netem-remote`: the proxy in front of each client's first hop | In `netem` the MCP arms' network hop is lab-written server code, so it says nothing about the MCP SDK client across a network. Both placements are needed before comparing protocol clients. |
+| D25 | `meta.json` records a machine-id hash and boot time | The host-name hash was identical on every GCP VM (same VM name), so the data could not show that a replication ran on a different machine. |

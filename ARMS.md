@@ -19,6 +19,11 @@ Versions: `utcp==1.2.0`, `utcp-http==1.1.14`, `mcp==2.3.0` (protocol revision 20
   returned.
 - **Workload**: rotation of `search_articles`, `get_device_status`, `get_license` with fixed
   arguments.
+- **Where the network sits** (METHODOLOGY M7): in `netem` it is in front of the backend, so the
+  MCP server, gateway and sidecar are local to the client and the MCP arms' network hop is the
+  lab's own server code. In `netem-remote` it is in front of each client's first hop, so the
+  UTCP plugin and the MCP SDK client each make the network hop themselves. A claim about a
+  protocol's client across a network should come from `netem-remote`.
 
 ## A0 — baseline, no protocol
 
@@ -90,7 +95,9 @@ Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
 ## A4 — MCP over Streamable HTTP, stateless
 
 - Same server code as A3, served by `Server.streamable_http_app(stateless_http=True)` under
-  uvicorn at `/mcp`. `json_response` left at default (SSE framing).
+  uvicorn at `/mcp`. `json_response` left at its default (`False`). In this SDK version that
+  still answers a fast call with plain `application/json`; SSE is only used after a
+  notification or 15 s (see A4j).
 - Client: `mcp.Client("<url>/mcp", mode="2026-07-28")`, SDK default `httpx2` client. The SDK
   sets `Mcp-Method` and `Mcp-Name` headers on every request.
 

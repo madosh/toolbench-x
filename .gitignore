@@ -7,6 +7,11 @@ __pycache__/
 .smoke/
 .replay/
 
+# Secrets: keys live in the environment or a local .env, never in the repo
+.env
+.env.*
+!.env.example
+
 # Results: only the committed reference and sensitivity runs are tracked, and only their measurement files.
 results/*
 !results/README.md

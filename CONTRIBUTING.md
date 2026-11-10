@@ -14,7 +14,9 @@ puts a hand-edited number in a report is wrong, even if everything else about it
 ## Hard rules
 
 1. **Offline tests.** `make test` needs no API key and no network beyond localhost. Live LLM
-   calls happen only behind `make bench-llm`. If a test needs a key, the test is wrong.
+   calls happen only behind `make bench-llm`. If a test needs a key, the test is wrong. Keys
+   never go in the repo: read them from the environment (`.env` is git-ignored; `.env.example`
+   shows the one variable).
 2. **Conformance gates measurement.** Never add a code path that measures an arm that has not
    passed `harness.conformance` in the same run.
 3. **Equal treatment.** Every arm runs library defaults. Any non-default setting goes into
@@ -37,7 +39,8 @@ make install            # uv sync (needs network once)
 make test               # offline, localhost only
 make lint               # ruff check + format check
 make bench PROFILE=local
-make bench PROFILE=netem
+make bench PROFILE=netem          # 20 ms in front of the backend
+make bench PROFILE=netem-remote   # 20 ms in front of each client's first hop
 make smoke              # 2-minute pipeline check (what CI runs)
 make bench-llm          # RQ3, needs Anthropic credentials; costs money
 make replay             # RQ3 scoring on the committed synthetic fixtures, offline

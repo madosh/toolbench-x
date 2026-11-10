@@ -9,7 +9,9 @@ code that enforces it. If code and this file disagree, that is a bug; fix one so
 Every dependency is pinned to an exact version uploaded at least 14 days before the build
 date (2026-11-07 → cutoff 2026-10-24). Transitive dependencies are held to the same cutoff by
 `[tool.uv] exclude-newer` and frozen in `uv.lock`. Every results file records the resolved
-package versions, Python version, OS, CPU model, core count and RAM.
+package versions, Python version, OS, CPU model, core count and RAM, plus a hash of the machine's
+own id and its boot time, so two runs can be shown to come from different machines even when
+the hostnames match.
 *Enforced by:* `pyproject.toml`, `uv.lock`, `harness/meta.py`.
 
 **M2 — Deltas over A0, not absolute latency.**
@@ -20,7 +22,8 @@ and concurrency. Absolute numbers appear only in the raw data and an appendix ta
 **M3 — Warm-up discarded; fixed measured counts.**
 Each block (one arm × payload × concurrency × round) starts with `warmup` calls (default
 200) that are executed and discarded. Measured calls: v0.1 default **2,000 per cell in total,
-split evenly across rounds** (667 per round for 3 rounds, rounded up).
+split evenly across 10 rounds** (200 per round). Runs committed before 2026-11-10 used 3 rounds
+of 667; their reports say so and their intervals are correspondingly wide.
 *Enforced by:* `harness/runner.py`, `harness/config.py`.
 
 **M4 — Concurrency levels and histograms.**
@@ -29,11 +32,20 @@ digits) and the report gives p50, p95, p99 and max. Raw per-call values are also
 statistic can be recomputed.
 *Enforced by:* `harness/stats.py`, `harness/runner.py`.
 
-**M5 — Bootstrap confidence intervals; overlap means "no measurable difference".**
-95% CIs on p50 and p95 deltas from 2,000 bootstrap resamples, stratified by round, seed
-fixed. If a delta's CI contains 0 the report says *no measurable overhead*. If two arms' CIs
-overlap the report says *no measurable difference* and does not rank them.
-*Enforced by:* `harness/stats.py`, `report/text.py::compare`.
+**M5 — Confidence intervals over rounds; overlap means "no measurable difference".**
+The round is the unit of evidence. For each round the lab takes `percentile(arm) −
+percentile(A0)`; the reported delta is the mean of those per-round deltas and its 95% CI is a
+t-interval over them. If a delta's CI contains 0 the report says *no measurable overhead*. If
+two arms' CIs overlap the report says *no measurable difference* and does not rank them.
+
+*Why not resample single calls:* v0.1 first used a bootstrap over individual calls, stratified
+by round. Calls inside one block share whatever the machine was doing at that moment, so they
+are not independent, and those intervals came out about ten times narrower than the spread
+between rounds: the same arm on the same machine type gave +4.42, +4.82 and +4.99 ms in three
+runs, each with a ±0.03 ms interval. The per-round interval does cover that spread
+(`tests/test_stats.py` has the regression and a coverage test). It still describes one run on
+one machine; differences between machines or days need separate runs.
+*Enforced by:* `harness/stats.py::delta_ci`, `harness/stats.py::compare_words`.
 
 **M6 — Randomised interleaving across rounds.**
 Within each round the order of all cells is shuffled with a seeded RNG (seed recorded in
@@ -41,9 +53,22 @@ Within each round the order of all cells is shuffled with a seeded RNG (seed rec
 consistently favour whichever arm runs first. All arm processes stay up for the whole run.
 *Enforced by:* `harness/runner.py::schedule`.
 
-**M7 — Network realism profile.**
-`PROFILE=netem` adds 20 ms ± 5 ms RTT between the protocol layer and the backend (10 ms ±
-2.5 ms per direction). The implementation used is recorded in `meta.json`.
+**M7 — Network realism profiles.**
+Both add 20 ms ± 5 ms RTT (10 ms ± 2.5 ms per direction), and every arm crosses the simulated
+network exactly once. They differ in where it sits, because that decides whose code makes the
+network hop:
+
+- `PROFILE=netem`: in front of the backend. The tools are remote; the MCP server, gateway and
+  sidecar run next to the agent. The MCP arms' network hop is the lab-written server's pooled
+  httpx client, so this profile does not exercise the MCP SDK's client over a network.
+- `PROFILE=netem-remote`: in front of whatever each client talks to first (backend, MCP server,
+  gateway, sidecar), which then reach the backend directly. The protocol servers are remote,
+  next to the tools, and each protocol's own client library makes the network hop. The stdio
+  server (A3) is local by definition and reaches the backend through the proxy in both.
+
+The implementation and placement used are recorded in `meta.json`. The model charges one round
+trip for a new connection (plain TCP). HTTPS adds at least one more for TLS, so the cost of
+opening a connection per call is understated relative to a real HTTPS deployment.
 
 *Deviation from the brief, on purpose:* the default implementation is the built-in proxy
 (`harness/netem_proxy.py`), not Toxiproxy. Toxiproxy's latency toxic delays bytes but not
@@ -51,11 +76,15 @@ TCP connection setup, so an arm that opens a new connection per call (A1, becaus
 creates an `aiohttp.ClientSession` per request) would get its handshakes for free and look
 better than it would on a real network. The built-in proxy also charges one RTT when a new
 connection opens. Toxiproxy stays available with `NETEM_IMPL=toxiproxy` (integer ms only:
-10 ± 2 per direction) for anyone who wants to compare. Measured (run
+10 ± 2 per direction, `netem` placement only) for anyone who wants to compare. Measured (run
 `results/sensitivity/20261109T025540Z-netem-b56aa9`): under Toxiproxy 2.13.0 stock A1 drops from
-+21.78 ms to +0.56 ms over A0, and an aiohttp session per call costs 22.8 ms against 21.7 ms
++21.8 ms to +0.57 ms over A0, and an aiohttp session per call costs 22.8 ms against 21.7 ms
 with a reused connection, so Toxiproxy indeed hides the per-connection cost.
-*Enforced by:* `harness/netem.py`, `harness/netem_proxy.py`.
+Independent of any timing, `tests/test_connections_per_call.py` counts the TCP connections each
+client opens per call: one per call for stock `utcp-http` (A1, A6), none after the first for A0,
+A1p and the MCP SDK client (A4, A5).
+*Enforced by:* `harness/lab.py`, `harness/netem_proxy.py`, `tests/test_netem_placement.py`,
+`tests/test_connections_per_call.py`.
 
 **M8 — Memory and cold start.**
 RSS of each server process (backend, MCP HTTP server, gateway, sidecar, stdio server) is
@@ -146,10 +175,12 @@ Generated into every REPORT.md from `meta.json`, plus these standing ones:
 2. Python implementations only; other SDKs may behave differently.
 3. Fake backend: no real database or business logic; server-side work is near zero, which
    maximises the visible share of protocol overhead.
-4. Loopback networking in the `local` profile; the `netem` profile is a simple latency model
-   (no loss, no bandwidth cap).
-5. Bootstrap assumes calls within a round are exchangeable; serial correlation inside a
-   block can make CIs slightly narrow.
+4. Loopback networking in the `local` profile; the `netem` profiles are a simple latency model
+   (no loss, no bandwidth cap, no TLS: a new connection costs one round trip, not two or more).
+   Results from one placement of the network do not transfer to the other (M7).
+5. Intervals describe round-to-round variation inside one run on one machine. They say nothing
+   about other machines or days; that needs a second run. With few rounds (the runs committed
+   before 2026-11-10 have 3) the intervals are wide and small deltas cannot be told from zero.
 6. Windows: async HTTP client cost there is high and varies between sessions (M14). Windows
    runs are for development; headline numbers come from a Linux VM.
 7. Arms differ in HTTP client library as shipped (aiohttp for utcp-http, httpx2 for the MCP
@@ -162,4 +193,11 @@ Generated into every REPORT.md from `meta.json`, plus these standing ones:
    tools return a stub without a number. In the reference run every "extra call" failure came
    from the model refining a search or re-asking a count after such a response; its first call
    was the right tool with the right arguments in all 180 episodes. The strict score is kept as
-   pre-registered; v0.2 makes these responses query-relevant.
+   pre-registered; v0.2 makes these responses query-relevant. Read the mini-run as a sanity
+   check, not a comparison: with a perfect first call everywhere the task set has no headroom,
+   and with 20 tasks the intervals span ±15 to 20 points, so only a very large difference
+   between surfaces could have shown.
+10. Closed-loop load: each worker sends its next call when the previous one returns, so a slow
+    call delays the calls behind it instead of piling up. Tail percentiles at concurrency 8 and
+    32 are therefore optimistic, and at those levels the single Python event loop that hosts
+    every client is itself a bottleneck. Concurrency 1 is the cleanest per-call comparison.
