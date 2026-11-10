@@ -97,33 +97,43 @@ flowchart TB
 `PROFILE=netem-remote` models remote protocol servers running next to the tools.
 In `netem` the MCP arms' network hop is the lab-written server's pooled connection to the
 backend, not the MCP SDK's client. `netem-remote` puts the MCP SDK client on the network hop.
-**All committed runs so far use `netem`;** `netem-remote` is implemented and tested but has no
-committed run yet, so no timing below is a claim about a remote MCP server.
+The headline runs cover both placements, so claims about MCP and UTCP clients over a network
+come from `netem-remote`, where each protocol's own client makes the network hop.
 
-What is already known for both placements, without any timing: a test counts the TCP connections
-each client opens per call ([tests/test_connections_per_call.py](tests/test_connections_per_call.py)).
-Stock UTCP (A1, A6) opens a new one for every call; plain httpx (A0), pooled UTCP (A1p) and the
-MCP SDK client (A4, A5) reuse theirs. A new connection costs a round trip, so that count is the
-structural reason behind the network result.
+Independent of any timing, a test counts the TCP connections each client opens per call
+([tests/test_connections_per_call.py](tests/test_connections_per_call.py)). Stock UTCP (A1, A6)
+opens a new one for every call; plain httpx (A0), pooled UTCP (A1p) and the MCP SDK client (A4,
+A5) reuse theirs. A new connection costs a round trip, so that count is the structural reason
+behind the network result.
 
 ## Results so far
 
-Headline runs: GCP `e2-standard-4`, Ubuntu 24.04, `utcp 1.2.0`, `utcp-http 1.1.14`,
-`mcp 2.3.0`. Extra latency over plain HTTP (A0), p50, one call at a time, small payload, with
-95% intervals:
+Headline runs: three profiles on one GCP `e2-standard-4` (Ubuntu 24.04), one clean commit,
+`utcp 1.2.0`, `utcp-http 1.1.14`, `mcp 2.3.0`, 8 arms, 10 rounds, 144,000 calls per run, conformance
+gate passed (216 checks). Extra latency over plain HTTP (A0), p50, one call at a time, small
+payload, 95% intervals over rounds:
 
-| Arm | Same machine | 20 ms network in front of the backend (`netem`) |
-|---|---|---|
-| A1, UTCP | +0.09 ms [−0.23, +0.41]: no measurable overhead | +21.53 ms [+21.02, +22.03] |
-| A3, MCP stdio | +2.50 ms [+2.21, +2.80] | +2.87 ms [+1.84, +3.90] |
-| A4, MCP HTTP | +4.42 ms [+4.04, +4.79] | +4.67 ms [+4.15, +5.18] |
-| A5, MCP + gateway | +6.51 ms [+6.12, +6.91] | +6.92 ms [+6.45, +7.40] |
-| A6, UTCP + sidecar | +2.21 ms [+1.95, +2.47] | +2.46 ms [+1.91, +3.01] |
+| Arm | Same machine | 20 ms network in front of the backend (`netem`) | 20 ms network in front of the protocol servers (`netem-remote`) |
+|---|---|---|---|
+| A1, UTCP (stock) | +0.00 ms [−0.28, +0.29] | +21.83 ms [+21.55, +22.12] | +21.60 ms [+21.38, +21.82] |
+| A1p, UTCP (pooled connection) | −0.69 ms [−0.97, −0.41] | −0.37 ms [−0.75, +0.00] | −0.45 ms [−0.79, −0.12] |
+| A3, MCP stdio | +2.55 ms [+2.24, +2.87] | +3.19 ms [+2.96, +3.42] | +3.00 ms [+2.80, +3.21] |
+| A4, MCP HTTP | +4.39 ms [+3.98, +4.79] | +4.70 ms [+4.43, +4.97] | +4.95 ms [+4.78, +5.13] |
+| A4j, MCP HTTP, JSON responses | +4.06 ms [+3.58, +4.54] | +4.49 ms [+4.21, +4.77] | +4.70 ms [+4.47, +4.93] |
+| A5, MCP + gateway | +6.79 ms [+6.34, +7.25] | +7.23 ms [+6.93, +7.52] | +7.37 ms [+7.05, +7.68] |
+| A6, UTCP + sidecar | +2.24 ms [+1.95, +2.53] | +2.58 ms [+2.37, +2.78] | +23.89 ms [+23.60, +24.17] |
 
-- **On one machine** UTCP cannot be told apart from plain HTTP, and MCP adds about 2.5 ms
-  (stdio) to 4.5 ms (HTTP) per call.
-- **Across the network** stock UTCP pays one extra round trip per call, because the `utcp-http`
-  plugin opens a new connection for every call:
+- **On one machine** stock UTCP cannot be told apart from plain HTTP. MCP adds about 2.5 ms
+  (stdio) to 4.4 ms (HTTP) per call.
+- **Across a network** stock UTCP pays one extra round trip per call, about +21.6 to +21.8 ms in
+  both placements, because the `utcp-http` plugin opens a new connection for every call. The MCP
+  SDK client does not: with the MCP server remote, MCP HTTP is +4.95 ms, within about half a millisecond of its same-machine +4.39 ms.
+  In `netem-remote` the UTCP sidecar (A6) is remote too, so the UTCP client pays the same extra
+  round trip to reach it.
+- **Pooling removes UTCP's penalty.** With one pooled connection (A1p) UTCP is at or just below
+  plain HTTP in every placement, because aiohttp on a reused connection is slightly faster than
+  A0's httpx (see the calibration table in each report). The extra round trip belongs to the
+  `utcp-http` plugin, not to the UTCP protocol.
 
 ```mermaid
 sequenceDiagram
@@ -139,20 +149,31 @@ sequenceDiagram
     B-->>C: response
 ```
 
-- **Governance** (policy + audit): on one machine the UTCP sidecar adds +2.12 ms
-  [+1.88, +2.35] and the MCP gateway +2.10 ms [+1.54, +2.65]: no measurable difference. Across
-  the network the sidecar makes UTCP *faster* (−19.07 ms) because it keeps a pooled connection
-  to the backend; read that as "policy hop plus connection reuse", not as free policy.
+- **Governance** (policy + audit), cost added by the policy hop, A6 − A1 for UTCP and A5 − A4 for
+  MCP, p50, small payload, one call at a time:
+
+  | | UTCP + sidecar | MCP + gateway | Reading |
+  |---|---|---|---|
+  | same machine | +2.24 ms [+2.18, +2.29] | +2.41 ms [+2.00, +2.82] | no measurable difference |
+  | `netem` | −19.26 ms [−19.54, −18.97] | +2.53 ms [+2.35, +2.70] | UTCP sidecar "cheaper" |
+  | `netem-remote` | +2.29 ms [+1.95, +2.63] | +2.41 ms [+2.15, +2.67] | no measurable difference |
+
+  When the policy hop is on the same side of the network for both protocols (same machine, or
+  `netem-remote`), it costs about 2.2 to 2.4 ms either way. The −19 ms in `netem` is not free
+  policy: the sidecar keeps a pooled connection to the backend, which hides UTCP's per-call
+  connection cost. Read it as "policy hop plus connection reuse".
 - **Tokens** (40 tools): the model-facing tool list is 3,247 tokens natively and through MCP,
   3,427 through UTCP (namespaced tool names). The discovery payload the client receives is
   larger for UTCP (5,297 vs 3,281), because the manual carries call templates.
+- **Errors:** one failed call in 432,000: A5 (MCP gateway), medium payload, concurrency 32, local
+  profile, round 5. It stays in the raw data and in that report's errors column.
 
-> **How to read the intervals.** They are t-intervals over per-round deltas
-> ([METHODOLOGY M5](METHODOLOGY.md)). The committed runs have 3 rounds, so the intervals are
-> wide and deltas under about half a millisecond cannot be told from zero. Earlier versions of
-> these reports resampled single calls and showed intervals about ten times narrower; that
-> overstated the precision and has been corrected. The lab now defaults to 10 rounds; a rerun
-> on one tagged commit, with all arms and both network placements, is the next step.
+> **How to read the intervals.** They are t-intervals over 10 per-round deltas
+> ([METHODOLOGY M5](METHODOLOGY.md)), so they cover how much a result moves from round to round
+> on this machine, not differences between machines or days. At concurrency 8 and 32 the single
+> Python process that hosts every client is itself a bottleneck; one call at a time is the
+> cleanest per-call comparison. Earlier versions of these reports resampled single calls and
+> showed intervals about ten times narrower; that overstated the precision and has been corrected.
 
 ## Quickstart
 
@@ -226,20 +247,21 @@ the repo: copy [`.env.example`](.env.example) to `.env` (git-ignored) and run
 
 | Run | Machine | Profile | Use |
 |---|---|---|---|
-| [`20261108T231003Z-local-b56aa9`](results/reference/20261108T231003Z-local-b56aa9/REPORT.md) | GCP e2-standard-4 (4 vCPU Intel Xeon @ 2.20 GHz, 16 GB), Ubuntu 24.04 | local | **headline** |
-| [`20261108T232129Z-netem-b56aa9`](results/reference/20261108T232129Z-netem-b56aa9/REPORT.md) | same VM | netem (20 ms ± 5 ms RTT) | **headline** |
-| [`20261107T160451Z-local-5bb9e5`](results/reference/20261107T160451Z-local-5bb9e5/REPORT.md) | Windows 11 laptop | local | development only — do not quote |
+| [`20261110T190256Z-local-b56aa9`](results/reference/20261110T190256Z-local-b56aa9/REPORT.md) | GCP e2-standard-4 (4 vCPU Intel Xeon @ 2.20 GHz, 16 GB), Ubuntu 24.04 | local | **headline** |
+| [`20261110T192357Z-netem-b56aa9`](results/reference/20261110T192357Z-netem-b56aa9/REPORT.md) | same VM | netem: 20 ms ± 5 ms in front of the backend | **headline** |
+| [`20261110T203355Z-netem-remote-b56aa9`](results/reference/20261110T203355Z-netem-remote-b56aa9/REPORT.md) | same VM | netem-remote: 20 ms ± 5 ms in front of each client's first hop | **headline** |
+| [`20261108T231003Z-local-b56aa9`](results/reference/20261108T231003Z-local-b56aa9/REPORT.md), [`20261108T232129Z-netem-b56aa9`](results/reference/20261108T232129Z-netem-b56aa9/REPORT.md) | another e2-standard-4 | local, netem | superseded: first headline pair, 3 rounds, 6 arms; carries the RQ3 mini-run |
+| [`20261107T160451Z-local-5bb9e5`](results/reference/20261107T160451Z-local-5bb9e5/REPORT.md) | Windows 11 laptop | local | development only, do not quote |
 
-Both headline runs come from commit `c6e269f` (recorded in their `meta.json` as `9ca078b`, its
-hash before a message-only history rewrite; see [COMMIT_MAP.md](results/reference/COMMIT_MAP.md))
-with a clean working tree, 108,054 measured calls each in 3 rounds, and passed the conformance
-gate. Their measurements are unchanged; their reports were regenerated on 2026-11-10 with the
-per-round interval. The netem run has one failed call (A5, small payload,
-concurrency 32): the MCP server's pooled httpx connection to the backend was dropped through the
-latency proxy. That hop is written by the lab, not by either protocol; it is listed in the errors
-column and METHODOLOGY's known threats.
+The three headline runs come from commit `93a8d36` with a clean working tree and the same machine
+id, 10 rounds of 200 measured calls per cell, and they passed the conformance gate. The earlier
+pair came from commit `c6e269f` (recorded in their `meta.json` as `9ca078b`, its hash before a
+message-only history rewrite; see [COMMIT_MAP.md](results/reference/COMMIT_MAP.md)) with 3 rounds.
+Their measurements are unchanged and their reports were regenerated with the per-round interval.
+The new numbers agree with them: A1 +21.83 vs +21.53 ms and A4 +4.70 vs +4.67 ms across the
+network, with the earlier, wider intervals containing the new values.
 
-The headline local run also carries the **RQ3 mini-run** (`claude-opus-5-5`, 20 tasks × 3
+The earlier local run also carries the **RQ3 mini-run** (`claude-opus-5-5`, 20 tasks × 3
 repeats × 3 tool surfaces, 180 episodes, $11.31). Strict accuracy was 86.7% (native), 85.0%
 (UTCP) and 88.3% (MCP), with overlapping CIs: no measurable difference. Treat it as a sanity
 check, not a comparison. The model's first call was the right tool with the right arguments in
@@ -251,20 +273,10 @@ per episode (~4%).
 
 ### Sensitivity: is UTCP's network cost the protocol or the plugin?
 
-Two more runs on a fresh e2-standard-4 (commit `e52d716`, arms A0, A1, A1p, A4, 72,036 calls
-each, 0 errors) answer it. Across the 20 ms network, one call at a time, small payload:
-
-| Arm | Δp50 over A0 [95% CI] |
-|---|---|
-| A1, stock UTCP (new connection per call) | +21.82 ms [+20.74, +22.90] |
-| A1p, UTCP with one pooled connection | −0.50 ms [−1.48, +0.47]: no measurable overhead |
-| A4, MCP over HTTP | +4.81 ms [+4.60, +5.01] |
-
-Pooling removes UTCP's whole network penalty in every payload and concurrency cell: A1p is at or
-below plain HTTP everywhere (below in most cells, because aiohttp with a reused connection is
-slightly faster than A0's httpx; see the calibration table). The extra round trip belongs to the
-`utcp-http` plugin, not to the UTCP protocol. The same runs agree with the headline numbers (A1 +21.82 vs +21.53 ms, A4 +4.81 vs
-+4.67 ms, intervals overlapping). Reports:
+A1p, UTCP with one pooled connection, is in the headline runs (table above). An earlier separate
+run on another fresh e2-standard-4 (commit `e52d716`, arms A0, A1, A1p, A4, 72,036 calls each, 0
+errors, 3 rounds) reproduced the result: across the 20 ms network A1 was +21.82 ms, A1p −0.50 ms
+[−1.48, +0.47] and A4 +4.81 ms. Reports:
 [local](results/sensitivity/20261109T004545Z-local-b56aa9/REPORT.md),
 [netem](results/sensitivity/20261109T005146Z-netem-b56aa9/REPORT.md).
 
@@ -272,18 +284,22 @@ slightly faster than A0's httpx; see the calibration table). The extra round tri
 
 In `mcp` 2.3.0's 2026-07-28 mode the default server already answers fast calls with plain JSON;
 SSE is only used if a handler emits a notification or runs past 15 s (ARMS.md, A4j). Arm A4j turns
-on `json_response=True`, which skips that deferral machinery. Commit `70b7b16`, 54,027 calls per
-run, 0 errors:
+on `json_response=True`, which skips that deferral machinery. From the headline runs, Δp50 over A0,
+small payload:
 
-| Δp50 over A0 | A4 (default) | A4j (`json_response=True`) |
-|---|---|---|
-| same machine, c=1, small | +4.98 ms [+4.42, +5.54] | +4.62 ms [+3.57, +5.67] |
-| 20 ms network, c=1, small | +5.03 ms [+4.17, +5.89] | +4.70 ms [+3.70, +5.69] |
-| 20 ms network, c=8, small | +10.80 ms [+10.31, +11.28] | +9.22 ms [+7.10, +11.34] |
+| | A4 (default) | A4j (`json_response=True`) | Reading |
+|---|---|---|---|
+| same machine, c=1 | +4.39 ms [+3.98, +4.79] | +4.06 ms [+3.58, +4.54] | no measurable difference |
+| `netem`, c=1 | +4.70 ms [+4.43, +4.97] | +4.49 ms [+4.21, +4.77] | no measurable difference |
+| `netem-remote`, c=1 | +4.95 ms [+4.78, +5.13] | +4.70 ms [+4.47, +4.93] | no measurable difference |
+| same machine, c=8 | +18.50 ms [+16.99, +20.01] | +12.71 ms [+11.40, +14.03] | JSON mode faster |
+| `netem`, c=8 | +10.53 ms [+9.30, +11.75] | +8.25 ms [+7.78, +8.71] | JSON mode faster |
 
-No measurable difference in any of these cells. JSON mode's point estimates are about 0.3 ms
-lower at concurrency 1, which three rounds cannot separate from zero; either way it does not
-change the comparison. Reports: [local](results/sensitivity/20261109T022949Z-local-b56aa9/REPORT.md),
+One call at a time, JSON mode's point estimates are about 0.2 to 0.3 ms lower, which is inside
+the round-to-round spread. At concurrency 8 it is measurably faster, by roughly 2 to 6 ms,
+presumably because the deferral machinery runs a sibling task per call. Neither changes the
+comparison with UTCP at concurrency 1. An earlier pair of runs (commit `70b7b16`, 3 rounds)
+pointed the same way: [local](results/sensitivity/20261109T022949Z-local-b56aa9/REPORT.md),
 [netem](results/sensitivity/20261109T023636Z-netem-b56aa9/REPORT.md).
 
 ### Sensitivity: would Toxiproxy have shown the UTCP penalty?

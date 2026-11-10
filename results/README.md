@@ -4,21 +4,21 @@ Every `make bench` writes `results/<run_id>/` here. The directory is gitignored 
 `reference/` and `sensitivity/`, which hold the committed runs listed in the main README.
 `reference/` holds:
 
-- two **headline** runs (local and netem) from a GCP e2-standard-4 VM at a clean commit;
-- one Windows development-laptop run, kept to show the pipeline and its Windows caveats — not
+- three **headline** runs (local, netem, netem-remote; 8 arms, 10 rounds, one clean commit
+  `93a8d36`, one GCP e2-standard-4 VM);
+- the earlier headline pair (local and netem, 3 rounds, 6 arms, commit `c6e269f`), superseded by
+  the new runs but kept: it carries the RQ3 mini-run in its `llm/` folder;
+- one Windows development-laptop run, kept to show the pipeline and its Windows caveats, not
   a source of quotable numbers.
 
 Regenerate any report with `make report RUN=results/reference/<run_id>`.
 
-All committed runs were measured with 3 rounds per cell. Their parquet files are untouched; their
-reports were regenerated on 2026-11-10 after the interval method changed from a bootstrap over
-single calls to a t-interval over per-round deltas (METHODOLOGY M5, SPEC D23). Expect wide
-intervals: three rounds are weak evidence for any delta under about half a millisecond. None of
-them uses the `netem-remote` placement yet.
-
-Committed per run: the parquet files, `meta.json`, `conformance.json`, `REPORT.md` and the SVG
-charts. Not committed: process logs, the A5/A6 audit logs and the per-size token labs. Those are
-operational output, not measurements (SPEC D20).
+The earlier pair and everything under `sensitivity/` were measured with 3 rounds. Their parquet
+files are untouched; their reports were regenerated on 2026-11-10 after the interval method changed
+from a bootstrap over single calls to a t-interval over per-round deltas (METHODOLOGY M5, SPEC
+D23), so expect wide intervals: three rounds are weak evidence for any delta under about half a
+millisecond. The three headline runs use 10 rounds and the `netem-remote` placement is committed
+only there.
 
 `sensitivity/` holds the two A1p runs (arms A0, A1, A1p, A4) that test whether UTCP's network
 cost comes from the protocol or from the utcp-http plugin's per-call connection. They ran on a
