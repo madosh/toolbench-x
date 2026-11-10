@@ -98,7 +98,8 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
         raise ValueError("A0 is required: every overhead is a delta over A0 and conformance is checked against it")
     run_dir = results_root / run_id(config.profile)
     run_dir.mkdir(parents=True)
-    netem = NetemConfig(impl=os.environ.get("NETEM_IMPL", "builtin")) if config.netem else None  # type: ignore[arg-type]
+    impl = os.environ.get("NETEM_IMPL", "builtin")
+    netem = NetemConfig(impl=impl, at=config.netem_at) if config.netem else None  # type: ignore[arg-type]
     meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
 
@@ -130,7 +131,7 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="toolbench-x benchmark run")
-    parser.add_argument("--profile", choices=["local", "netem", "smoke"], default="local")
+    parser.add_argument("--profile", choices=["local", "netem", "netem-remote", "smoke"], default="local")
     parser.add_argument("--results", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--arms", help="comma list, e.g. A0,A1,A4")
     parser.add_argument("--measured", type=int, help="measured calls per cell (total over rounds)")

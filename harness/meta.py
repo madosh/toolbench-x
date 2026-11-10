@@ -6,6 +6,7 @@ import platform
 import socket
 import subprocess
 import sys
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,14 @@ def host_hash() -> str:
     return hashlib.sha256(socket.gethostname().encode()).hexdigest()[:6]
 
 
+def machine_hash() -> str:
+    """Identifies the machine itself, not its name: two VMs created with the same hostname
+    share `host_hash` but not this. Linux machine-id where present, else the MAC-derived node id."""
+    machine_id = Path("/etc/machine-id")
+    raw = machine_id.read_text().strip() if machine_id.exists() else f"node-{uuid.getnode():012x}"
+    return hashlib.sha256(raw.encode()).hexdigest()[:12]
+
+
 def run_id(profile: str, now: datetime | None = None) -> str:
     now = now or datetime.now(UTC)
     return f"{now:%Y%m%dT%H%M%SZ}-{profile}-{host_hash()}"
@@ -104,4 +113,6 @@ def environment() -> dict[str, Any]:
         "packages": package_versions(),
         "git_commit": git_commit(),
         "host_hash": host_hash(),
+        "machine_hash": machine_hash(),
+        "boot_time_utc": datetime.fromtimestamp(psutil.boot_time(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

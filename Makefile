@@ -19,13 +19,13 @@ lint:
 format:
 	$(UV) ruff format .
 
-bench:              ## full run: make bench PROFILE=local | PROFILE=netem
+bench:              ## full run: make bench PROFILE=local | netem | netem-remote
 	$(UV) python -m harness.bench --profile $(PROFILE)
 
 smoke:              ## ~2 minute pipeline check; results land in .smoke/ (never reported)
 	$(UV) python -m harness.bench --profile smoke --results .smoke
 
-bench-llm:          ## RQ3, opt-in: needs Anthropic credentials and spends money
+bench-llm:          ## RQ3, opt-in: needs ANTHROPIC_API_KEY in the environment (see .env.example); spends money
 	$(UV) python -m llm.run
 
 replay:             ## RQ3 scoring on the committed synthetic fixtures, offline

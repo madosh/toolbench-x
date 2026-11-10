@@ -4,6 +4,12 @@ backend ◀─(netem proxy, optional)─┬─ A0 / A1 clients
                                   ├─ MCP HTTP server ◀─ gateway (A5) ◀─ A4/A5 clients
                                   ├─ MCP stdio server (spawned by the A3 client)
                                   └─ sidecar (A6) ◀─ A6 client
+
+That is `netem_at="backend"`: the tools are remote, protocol servers run next to the agent.
+With `netem_at="client"` the proxy sits in front of whatever each client talks to first
+(backend, MCP HTTP server, gateway, sidecar) and those servers reach the backend directly:
+the protocol servers are remote, next to the tools. The stdio server (A3) is local by
+definition, so it reaches the backend through the proxy in both placements.
 """
 
 import os
@@ -24,6 +30,7 @@ from arms.base import Endpoints
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NetemImpl = Literal["builtin", "toxiproxy"]
+NetemAt = Literal["backend", "client"]
 
 
 def free_port() -> int:
@@ -48,6 +55,7 @@ class NetemConfig:
     one_way_ms: float = 10.0
     jitter_ms: float = 2.5
     impl: NetemImpl = "builtin"
+    at: NetemAt = "backend"
 
 
 @dataclass
@@ -72,21 +80,22 @@ class Lab(AbstractContextManager["Lab"]):
         )
         wait_for_port(port)
 
-    def _start_netem(self, backend_port: int) -> str:
+    def _start_netem(self, target_port: int, role: str = "netem") -> str:
+        """Put a latency proxy in front of `target_port`; returns the proxy's base URL."""
         assert self.netem is not None
         port = free_port()
         if self.netem.impl == "toxiproxy":
-            self.netem_impl = _start_toxiproxy(self, backend_port, port)
+            self.netem_impl = _start_toxiproxy(self, target_port, port)
         else:
             self._spawn(
-                "netem",
+                role,
                 [
                     "-m",
                     "harness.netem_proxy",
                     "--listen",
                     str(port),
                     "--target",
-                    str(backend_port),
+                    str(target_port),
                     "--one-way-ms",
                     str(self.netem.one_way_ms),
                     "--jitter-ms",
@@ -95,6 +104,13 @@ class Lab(AbstractContextManager["Lab"]):
                 port,
             )
             self.netem_impl = "builtin"
+        return f"http://127.0.0.1:{port}"
+
+    def _client_url(self, role: str, port: int) -> str:
+        """Base URL a client uses for the server on `port`: through its own proxy when the
+        network sits on the client side, direct otherwise."""
+        if self.netem and self.netem.at == "client":
+            return self._start_netem(port, f"netem_{role}")
         return f"http://127.0.0.1:{port}"
 
     def __enter__(self) -> "Lab":
@@ -107,37 +123,44 @@ class Lab(AbstractContextManager["Lab"]):
 
     def _start_all(self) -> None:
         size = str(self.size)
+        remote_servers = self.netem is not None and self.netem.at == "client"
+        if remote_servers and self.netem is not None and self.netem.impl != "builtin":
+            raise ValueError("the client-side network placement needs the built-in proxy (one proxy per server)")
         bport = free_port()
         self._spawn("backend", ["-m", "backend", "--port", str(bport), "--size", size], bport)
         self.backend_direct_url = f"http://127.0.0.1:{bport}"
+        # What clients (and the always-local stdio server) use to reach the backend.
         backend_url = self._start_netem(bport) if self.netem else self.backend_direct_url
+        # What the lab's own servers use: across the network when it sits in front of the
+        # backend, the direct address when they are deployed next to it.
+        upstream = self.backend_direct_url if remote_servers else backend_url
 
         mport = free_port()
-        mcp_args = ["--http", "--port", str(mport), "--backend", backend_url, "--size", size]
+        mcp_args = ["--http", "--port", str(mport), "--backend", upstream, "--size", size]
         self._spawn("mcp_http", ["-m", "arms.mcp_server", *mcp_args], mport)
-        mcp_url = f"http://127.0.0.1:{mport}/mcp"
 
         gport = free_port()
         audit = self.work_dir / "audit"
-        gw_args = ["--port", str(gport), "--upstream", mcp_url, "--audit", str(audit / "A5.jsonl")]
+        gw_upstream = f"http://127.0.0.1:{mport}/mcp"  # the gateway always sits next to the MCP server
+        gw_args = ["--port", str(gport), "--upstream", gw_upstream, "--audit", str(audit / "A5.jsonl")]
         self._spawn("gateway", ["-m", "policy.gateway", *gw_args, "--size", size], gport)
 
         sport = free_port()
-        sc_args = ["--port", str(sport), "--upstream", backend_url, "--audit", str(audit / "A6.jsonl")]
+        sc_args = ["--port", str(sport), "--upstream", upstream, "--audit", str(audit / "A6.jsonl")]
         self._spawn("sidecar", ["-m", "policy.sidecar", *sc_args, "--size", size], sport)
 
         mcp_json_url = ""
         if self.json_mcp:
             jport = free_port()
-            json_args = ["--http", "--json-response", "--port", str(jport), "--backend", backend_url, "--size", size]
+            json_args = ["--http", "--json-response", "--port", str(jport), "--backend", upstream, "--size", size]
             self._spawn("mcp_http_json", ["-m", "arms.mcp_server", *json_args], jport)
-            mcp_json_url = f"http://127.0.0.1:{jport}/mcp"
+            mcp_json_url = self._client_url("mcp_http_json", jport) + "/mcp"
 
         self.endpoints = Endpoints(
             backend_url=backend_url,
-            mcp_url=mcp_url,
-            gateway_url=f"http://127.0.0.1:{gport}/mcp",
-            sidecar_url=f"http://127.0.0.1:{sport}",
+            mcp_url=self._client_url("mcp_http", mport) + "/mcp",
+            gateway_url=self._client_url("gateway", gport) + "/mcp",
+            sidecar_url=self._client_url("sidecar", sport),
             mcp_json_url=mcp_json_url,
             catalogue_size=self.size,
         )
