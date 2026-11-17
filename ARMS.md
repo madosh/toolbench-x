@@ -76,6 +76,33 @@ fast tool call is answered with plain `application/json` either way
 the cost of the deferral machinery (the extra task and memory stream). Run it with
 `python -m harness.bench --profile local --arms A0,A4,A4j`.
 
+## A4h — MCP Streamable HTTP, server written with `MCPServer` — **sensitivity arm**
+
+Not part of the default run. A3/A4/A5 use the SDK's low-level `Server`, the leanest way through
+the SDK and so a best case for MCP. Most real servers use the high-level API instead. A4h is A4
+with its server rewritten that way (`arms/mcp_server_hl.py`), in its own process, same
+transport settings (`streamable_http_app(stateless_http=True)`, `json_response` default).
+
+- One typed async function per tool, registered with `MCPServer.add_tool(fn, name=..., description=...)`,
+  as a developer would write it: `device_id: Annotated[str, Field(description=..., pattern=...)]`,
+  enums as `Literal[...]`, bounds as `ge`/`le`, optional arguments with their schema default (or
+  `X | None = None`), return type `dict[str, Any]`. The functions are generated from the
+  catalogue so every catalogue size has them; `tests/test_hl_mcp.py` checks that each one
+  accepts exactly what the catalogue declares.
+- What the SDK then does by default, and A4 does not: validates every call's arguments with
+  Pydantic before the function runs; publishes an `outputSchema` for each tool; returns the
+  result twice, as `structuredContent` and as a JSON `TextContent`.
+- The input schema the model sees differs only cosmetically (Pydantic adds `title` keys, and an
+  optional enum without default becomes `anyOf [..., null]`); token counts are reported
+  separately under "MCP (MCPServer)".
+- `MCPServer(log_level="WARNING")`: its default, `INFO`, configures a Rich log handler for the
+  process. WARNING matches the logging reset every other arm gets (METHODOLOGY, "Configuration
+  per arm").
+- Client: identical to A4. The arm reads `structuredContent` when a result carries it (only A4h's
+  do), which is how a client consumes structured output; otherwise it decodes the text block.
+
+Run it with `python -m harness.bench --profile local --arms A0,A4,A4h`.
+
 ## A2 — UTCP over CLI call templates — **planned (v0.2)**
 
 Same operations as a local CLI wrapper invoked per call through `utcp-cli`.

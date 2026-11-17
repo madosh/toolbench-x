@@ -144,6 +144,7 @@ Only settings that differ from a library default are listed.
 | A4, A5 | MCP server `stateless_http` | `False` | `True` | The brief tests MCP's stateless 2026-07-28 mode. |
 | A4, A5 | MCP server `json_response` | `False` | `False` (unchanged) | Listed because it is the obvious knob to tune. In 2026-07-28 mode `mcp` 2.3.0 answers fast calls with plain JSON even when it is `False` (SSE is deferred until a notification or 15 s); the cost of that deferral is measured by sensitivity arm A4j. |
 | A4j (sensitivity only) | MCP server `json_response` | `False` | `True` | Deliberately non-default: measures what the default's deferred-SSE machinery costs. Never part of a headline comparison. |
+| A4h (sensitivity only) | MCP server API | — | high-level `MCPServer`, typed tool functions, `log_level="WARNING"` | Measures the idiomatic server path (argument validation, `outputSchema`, result sent as structured and text content) against A4's low-level `Server`. The log level matches the logging reset below. Never part of a headline comparison. |
 | A3 | stdio server command | — | `python -m arms.mcp_server --stdio` | Needed to work at all. |
 | A1, A6 | UTCP manual call template | — | `http`, `GET <base>/utcp` | Needed to work at all. |
 | A1p (sensitivity only) | utcp-http session handling | new `ClientSession` per call | one pooled session, `DummyCookieJar` | Deliberately non-default: the arm exists to measure what A1's per-call session costs. Never part of a headline comparison. |

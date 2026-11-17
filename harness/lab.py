@@ -66,6 +66,7 @@ class Lab(AbstractContextManager["Lab"]):
     size: int = 10
     netem: NetemConfig | None = None
     json_mcp: bool = False  # also start an MCP HTTP server with json_response=True (sensitivity arm A4j)
+    hl_mcp: bool = False  # also start an MCP HTTP server built on MCPServer (sensitivity arm A4h)
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
@@ -156,12 +157,20 @@ class Lab(AbstractContextManager["Lab"]):
             self._spawn("mcp_http_json", ["-m", "arms.mcp_server", *json_args], jport)
             mcp_json_url = self._client_url("mcp_http_json", jport) + "/mcp"
 
+        mcp_hl_url = ""
+        if self.hl_mcp:
+            hport = free_port()
+            hl_args = ["--port", str(hport), "--backend", upstream, "--size", size]
+            self._spawn("mcp_http_hl", ["-m", "arms.mcp_server_hl", *hl_args], hport)
+            mcp_hl_url = self._client_url("mcp_http_hl", hport) + "/mcp"
+
         self.endpoints = Endpoints(
             backend_url=backend_url,
             mcp_url=self._client_url("mcp_http", mport) + "/mcp",
             gateway_url=self._client_url("gateway", gport) + "/mcp",
             sidecar_url=self._client_url("sidecar", sport),
             mcp_json_url=mcp_json_url,
+            mcp_hl_url=mcp_hl_url,
             catalogue_size=self.size,
         )
 

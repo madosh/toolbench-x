@@ -67,6 +67,11 @@ async def _measure(config: BenchConfig, lab: Lab, run_dir: Path) -> dict[str, An
     return await with_arms(lab.endpoints, config.arms, body)
 
 
+def _sensitivity_servers(config: BenchConfig) -> dict[str, bool]:
+    """Extra servers the lab starts only when their sensitivity arm is selected."""
+    return {"json_mcp": "A4j" in config.arms, "hl_mcp": "A4h" in config.arms}
+
+
 def _footprint(config: BenchConfig, lab: Lab) -> list[dict[str, Any]]:
     lab.set_controls(payload="small")
     rows = []
@@ -84,7 +89,7 @@ def _tokens(config: BenchConfig, run_dir: Path, provider_tokens: bool) -> list[d
         provider_count = AnthropicProvider().count_tool_tokens
     rows: list[dict[str, Any]] = []
     for size in config.token_sizes:
-        with Lab(run_dir / f"tokens_{size}", size=size, json_mcp="A4j" in config.arms) as lab:
+        with Lab(run_dir / f"tokens_{size}", size=size, **_sensitivity_servers(config)) as lab:
             rows += asyncio.run(
                 with_arms(
                     lab.endpoints, config.arms, lambda a, s=size: tokens.collect(a, s, provider_count=provider_count)
@@ -103,7 +108,7 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
     meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
 
-    with Lab(run_dir, size=config.catalogue_size, netem=netem, json_mcp="A4j" in config.arms) as lab:
+    with Lab(run_dir, size=config.catalogue_size, netem=netem, **_sensitivity_servers(config)) as lab:
         meta["netem_impl"] = lab.netem_impl
         meta["netem"] = asdict(netem) if netem else None
         out = asyncio.run(_measure(config, lab, run_dir))

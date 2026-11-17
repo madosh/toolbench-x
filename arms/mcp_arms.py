@@ -48,6 +48,8 @@ class McpArm:
             raise ToolFailed(f"{tool}: MCP error {exc.code}") from exc
         if result.is_error:
             raise ToolFailed(f"{tool}: tool returned isError")
+        if result.structured_content is not None:  # A4h: MCPServer sends the result as structured data too
+            return result.structured_content
         return json.loads(result.content[0].text)
 
     async def surface(self) -> Surface:
@@ -95,6 +97,13 @@ def a4j(endpoints: Endpoints) -> McpArm:
     if not endpoints.mcp_json_url:
         raise ValueError("A4j needs a lab started with json_mcp=True")
     return McpArm("A4j", endpoints.mcp_json_url)
+
+
+def a4h(endpoints: Endpoints) -> McpArm:
+    """A4 with its server written against the high-level MCPServer (sensitivity arm; needs Lab(hl_mcp=True))."""
+    if not endpoints.mcp_hl_url:
+        raise ValueError("A4h needs a lab started with hl_mcp=True")
+    return McpArm("A4h", endpoints.mcp_hl_url)
 
 
 def a5(endpoints: Endpoints) -> McpArm:
