@@ -2,9 +2,8 @@
 
 import argparse
 
-import uvicorn
-
 from backend.app import create_app
+from harness.serving import serve
 
 
 def main() -> None:
@@ -13,7 +12,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--size", type=int, default=10, help="catalogue size")
     args = parser.parse_args()
-    uvicorn.run(create_app(args.size), host=args.host, port=args.port, log_level="warning", access_log=False)
+    serve(create_app(args.size), args.port, args.host)
 
 
 if __name__ == "__main__":

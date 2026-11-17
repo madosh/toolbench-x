@@ -3,13 +3,13 @@
 python -m policy.sidecar --port 8400 --upstream http://127.0.0.1:8100 --audit audit.jsonl
 """
 
-import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from backend.http_shape import canonical_bytes, coerce_args, match_route
+from harness.serving import serve
 from policy.audit import AuditLog
 from policy.engine import DEFAULT_POLICY, Policy, decide, load_policy
 from policy.proxy_common import Upstream, forward_headers, proxy_args
@@ -58,7 +58,7 @@ def main() -> None:
     args = proxy_args("toolbench-x UTCP policy sidecar (A6)")
     policy = load_policy(args.policy or DEFAULT_POLICY)
     app = create_sidecar(args.upstream, policy, AuditLog(args.audit, "A6"), args.size)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    serve(app, args.port)
 
 
 if __name__ == "__main__":

@@ -6,13 +6,13 @@ python -m policy.gateway --port 8300 --upstream http://127.0.0.1:8200/mcp --audi
 import json
 from typing import Any
 
-import uvicorn
 from mcp.shared.inbound import MCP_METHOD_HEADER, MCP_NAME_HEADER, decode_header_value
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from harness.serving import serve
 from policy.audit import AuditLog
 from policy.engine import DEFAULT_POLICY, Policy, decide, load_policy
 from policy.proxy_common import POLICY_DENIED_CODE, Upstream, forward_headers, proxy_args
@@ -55,7 +55,7 @@ def main() -> None:
     args = proxy_args("toolbench-x MCP gateway (A5)")
     policy = load_policy(args.policy or DEFAULT_POLICY)
     app = create_gateway(args.upstream, policy, AuditLog(args.audit, "A5"))
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    serve(app, args.port)
 
 
 if __name__ == "__main__":

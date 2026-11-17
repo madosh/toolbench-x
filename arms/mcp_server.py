@@ -76,10 +76,10 @@ def main() -> None:
     if args.stdio:
         anyio.run(_run_stdio, server)
         return
-    import uvicorn
+    from harness.serving import serve
 
     app = server.streamable_http_app(stateless_http=True, json_response=args.json_response)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    serve(app, args.port)
 
 
 if __name__ == "__main__":

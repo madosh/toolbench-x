@@ -109,10 +109,10 @@ def main() -> None:
     parser.add_argument("--size", type=int, default=10)
     args = parser.parse_args()
 
-    import uvicorn
+    from harness.serving import serve
 
     app = build_server(args.backend, args.size).streamable_http_app(stateless_http=True)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning", access_log=False)
+    serve(app, args.port)
 
 
 if __name__ == "__main__":
