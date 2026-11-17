@@ -11,7 +11,8 @@ confidence intervals.
 - **It is** a reference benchmark: deltas on stated hardware, for a stated workload, at pinned
   library versions, with every raw measurement committed next to the report generated from it.
 - **It is not** a verdict on which protocol is "better". A protocol is more than its per-call
-  overhead, and this lab measures one machine, one fake backend and the Python SDKs only.
+  overhead, and this lab measures one machine, one fake backend and the Python SDKs only. MCP is
+  measured on its current revision, 2026-07-28; the previous era is a sensitivity arm (A4l).
 
 What the numbers **can** support: overhead deltas over a raw HTTP call on the stated machine;
 the token cost of each tool surface; accuracy differences with CIs on the stated golden set; the
@@ -68,6 +69,7 @@ flowchart LR
 | A1p | A1 with one pooled HTTP session instead of one per call | sensitivity only |
 | A4j | A4 with the MCP server set to `json_response=True` | sensitivity only |
 | A4h | A4 with the MCP server written with the SDK's high-level `MCPServer` | sensitivity only |
+| A4l | A4 on the previous protocol era (2025-11-25): `initialize` handshake, stateful session, SSE | sensitivity only |
 | A2, A7 | UTCP over CLI; Code Mode | planned v0.2 |
 
 [ARMS.md](ARMS.md) gives the exact configuration of each arm. It is written so UTCP and MCP
@@ -235,7 +237,7 @@ the repo: copy [`.env.example`](.env.example) to `.env` (git-ignored) and run
    helper scripts and logs outside the repo, or the run is stamped `+dirty`.
 2. Run `make bench PROFILE=local`, then `PROFILE=netem` and `PROFILE=netem-remote`. To include
    the sensitivity arms in the same interleaved run, add them explicitly:
-   `uv run python -m harness.bench --profile netem --arms A0,A1,A1p,A3,A4,A4j,A4h,A5,A6`.
+   `uv run python -m harness.bench --profile netem --arms A0,A1,A1p,A3,A4,A4j,A4h,A4l,A5,A6`.
 3. Read the **HTTP client floors** table before attributing any delta to a protocol: arms differ
    in HTTP library as shipped (utcp-http uses aiohttp with a new session per call, the MCP SDK
    uses httpx2, A0 uses httpx).

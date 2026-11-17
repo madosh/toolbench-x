@@ -21,9 +21,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class McpArm:
-    def __init__(self, name: str, target: str | StdioServerParameters) -> None:
+    def __init__(self, name: str, target: str | StdioServerParameters, mode: str = MCP_REVISION) -> None:
         self.name = name
         self._target = target
+        self._mode = mode
         self._stack: AsyncExitStack | None = None
         self._client: Client | None = None
         self._pids: dict[str, int] = {}
@@ -31,8 +32,9 @@ class McpArm:
     async def setup(self) -> None:
         before = {p.pid for p in psutil.Process().children()}
         self._stack = AsyncExitStack()
-        self._client = await self._stack.enter_async_context(Client(self._target, mode=MCP_REVISION))
+        self._client = await self._stack.enter_async_context(Client(self._target, mode=self._mode))
         # 2026-07-28 servers reject calls to tools this client has not listed (HEADER_MISMATCH).
+        # A4l (legacy) does not need the listing; it does it too so setup is the same for every arm.
         await self._client.list_tools()
         spawned = [p for p in psutil.Process().children() if p.pid not in before]
         if spawned:
@@ -104,6 +106,14 @@ def a4h(endpoints: Endpoints) -> McpArm:
     if not endpoints.mcp_hl_url:
         raise ValueError("A4h needs a lab started with hl_mcp=True")
     return McpArm("A4h", endpoints.mcp_hl_url)
+
+
+def a4l(endpoints: Endpoints) -> McpArm:
+    """A4 on the handshake-era protocol: `initialize`, a stateful session, SSE responses
+    (sensitivity arm; needs Lab(legacy_mcp=True))."""
+    if not endpoints.mcp_legacy_url:
+        raise ValueError("A4l needs a lab started with legacy_mcp=True")
+    return McpArm("A4l", endpoints.mcp_legacy_url, mode="legacy")
 
 
 def a5(endpoints: Endpoints) -> McpArm:

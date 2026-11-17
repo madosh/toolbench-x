@@ -67,6 +67,7 @@ class Lab(AbstractContextManager["Lab"]):
     netem: NetemConfig | None = None
     json_mcp: bool = False  # also start an MCP HTTP server with json_response=True (sensitivity arm A4j)
     hl_mcp: bool = False  # also start an MCP HTTP server built on MCPServer (sensitivity arm A4h)
+    legacy_mcp: bool = False  # also start a stateful MCP HTTP server for handshake-era clients (sensitivity arm A4l)
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
@@ -164,6 +165,13 @@ class Lab(AbstractContextManager["Lab"]):
             self._spawn("mcp_http_hl", ["-m", "arms.mcp_server_hl", *hl_args], hport)
             mcp_hl_url = self._client_url("mcp_http_hl", hport) + "/mcp"
 
+        mcp_legacy_url = ""
+        if self.legacy_mcp:
+            lport = free_port()
+            legacy_args = ["--http", "--stateful", "--port", str(lport), "--backend", upstream, "--size", size]
+            self._spawn("mcp_http_legacy", ["-m", "arms.mcp_server", *legacy_args], lport)
+            mcp_legacy_url = self._client_url("mcp_http_legacy", lport) + "/mcp"
+
         self.endpoints = Endpoints(
             backend_url=backend_url,
             mcp_url=self._client_url("mcp_http", mport) + "/mcp",
@@ -171,6 +179,7 @@ class Lab(AbstractContextManager["Lab"]):
             sidecar_url=self._client_url("sidecar", sport),
             mcp_json_url=mcp_json_url,
             mcp_hl_url=mcp_hl_url,
+            mcp_legacy_url=mcp_legacy_url,
             catalogue_size=self.size,
         )
 

@@ -70,6 +70,9 @@ def main() -> None:
     parser.add_argument(
         "--json-response", action="store_true", help="plain JSON responses instead of SSE (sensitivity arm A4j only)"
     )
+    parser.add_argument(
+        "--stateful", action="store_true", help="session-based server for handshake-era clients (sensitivity arm A4l)"
+    )
     args = parser.parse_args()
 
     server = build_server(args.backend, args.size)
@@ -78,7 +81,7 @@ def main() -> None:
         return
     from harness.serving import serve
 
-    app = server.streamable_http_app(stateless_http=True, json_response=args.json_response)
+    app = server.streamable_http_app(stateless_http=not args.stateful, json_response=args.json_response)
     serve(app, args.port)
 
 

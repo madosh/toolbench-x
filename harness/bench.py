@@ -69,7 +69,11 @@ async def _measure(config: BenchConfig, lab: Lab, run_dir: Path) -> dict[str, An
 
 def _sensitivity_servers(config: BenchConfig) -> dict[str, bool]:
     """Extra servers the lab starts only when their sensitivity arm is selected."""
-    return {"json_mcp": "A4j" in config.arms, "hl_mcp": "A4h" in config.arms}
+    return {
+        "json_mcp": "A4j" in config.arms,
+        "hl_mcp": "A4h" in config.arms,
+        "legacy_mcp": "A4l" in config.arms,
+    }
 
 
 def _footprint(config: BenchConfig, lab: Lab) -> list[dict[str, Any]]:

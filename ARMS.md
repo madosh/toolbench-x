@@ -103,6 +103,29 @@ transport settings (`streamable_http_app(stateless_http=True)`, `json_response` 
 
 Run it with `python -m harness.bench --profile local --arms A0,A4,A4h`.
 
+## A4l — MCP Streamable HTTP on the previous protocol era (2025-11-25) — **sensitivity arm**
+
+Not part of the default run. Every other MCP arm speaks 2026-07-28, the stateless revision. Many
+deployed servers and clients still speak the handshake era (2024-11-05 to 2025-11-25). A4l
+measures that era with the same SDK, `mcp` 2.3.0, so the protocol revision is the only change.
+
+- Server: the same low-level server code as A4 (`arms/mcp_server.py --stateful`), in its own
+  process, served by `streamable_http_app(stateless_http=False)`, `json_response` at its
+  default. That is the handshake era's default deployment: the server issues an
+  `Mcp-Session-Id` at `initialize`, and answers each request as SSE (`text/event-stream`).
+- Client: `mcp.Client("<url>/mcp", mode="legacy")`. It sends `initialize`, negotiates
+  2025-11-25 (the newest handshake-era revision the SDK offers) and sends the session id on
+  every request. Otherwise identical to A4, including one `list_tools()` at setup, which this
+  revision does not require.
+- The handshake happens once per connection, in setup, so it is not in the per-call numbers. It
+  shows in the footprint (cold start) table.
+- `tests/test_legacy_mcp.py` pins the negotiated revision, the session id and the SSE response.
+- Not covered: the `mcp` 1.x SDK line (it cannot share an environment with 2.3.0), and a gateway
+  in front of A4l. A handshake-era gateway has no `Mcp-Name` header and would have to parse every
+  body to find the tool name.
+
+Run it with `python -m harness.bench --profile local --arms A0,A4,A4l`.
+
 ## A2 — UTCP over CLI call templates — **planned (v0.2)**
 
 Same operations as a local CLI wrapper invoked per call through `utcp-cli`.

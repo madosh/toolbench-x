@@ -18,7 +18,16 @@ from report import charts
 from report.charts import Interval3
 
 BASE = "A0"
-PROTOCOL_PAIRS = (("A1", "A4"), ("A6", "A5"), ("A1", "A3"), ("A1p", "A4"), ("A1p", "A1"), ("A4j", "A4"), ("A4h", "A4"))
+PROTOCOL_PAIRS = (
+    ("A1", "A4"),
+    ("A6", "A5"),
+    ("A1", "A3"),
+    ("A1p", "A4"),
+    ("A1p", "A1"),
+    ("A4j", "A4"),
+    ("A4h", "A4"),
+    ("A4l", "A4"),
+)
 GOVERNANCE = (("UTCP + sidecar (A6 − A1)", "A1", "A6"), ("MCP + gateway (A5 − A4)", "A4", "A5"))
 SURFACES = {
     "A0": "native (no protocol)",
@@ -28,6 +37,7 @@ SURFACES = {
     "A4": "MCP",
     "A4j": "MCP (JSON responses)",
     "A4h": "MCP (MCPServer)",
+    "A4l": "MCP 2025-11-25 (legacy)",
     "A5": "MCP",
     "A6": "UTCP",
 }
