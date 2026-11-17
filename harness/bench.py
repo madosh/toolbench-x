@@ -105,14 +105,16 @@ def _tokens(config: BenchConfig, run_dir: Path, provider_tokens: bool) -> list[d
 def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = False) -> Path:
     if "A0" not in config.arms:
         raise ValueError("A0 is required: every overhead is a delta over A0 and conformance is checked against it")
-    run_dir = results_root / run_id(config.profile)
+    run_dir = results_root / run_id(config.label)
     run_dir.mkdir(parents=True)
     impl = os.environ.get("NETEM_IMPL", "builtin")
     netem = NetemConfig(impl=impl, at=config.netem_at) if config.netem else None  # type: ignore[arg-type]
     meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
 
-    with Lab(run_dir, size=config.catalogue_size, netem=netem, **_sensitivity_servers(config)) as lab:
+    with Lab(run_dir, size=config.catalogue_size, netem=netem, tls=config.tls, **_sensitivity_servers(config)) as lab:
+        if config.tool_latency_ms:
+            lab.set_controls(latency_ms=config.tool_latency_ms, jitter_ms=config.tool_jitter_ms)
         meta["netem_impl"] = lab.netem_impl
         meta["netem"] = asdict(netem) if netem else None
         out = asyncio.run(_measure(config, lab, run_dir))
@@ -148,6 +150,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--warmup", type=int)
     parser.add_argument("--concurrency", help="comma list, e.g. 1,8,32")
     parser.add_argument("--payloads", help="comma list of small,medium,large")
+    parser.add_argument("--tls", action="store_true", help="every lab server serves HTTPS (test CA per run)")
+    parser.add_argument("--tool-latency-ms", type=float, help="time the backend spends in each tool call")
+    parser.add_argument("--tool-jitter-ms", type=float, help="uniform jitter around --tool-latency-ms")
     parser.add_argument(
         "--provider-tokens", action="store_true", help="also count with Anthropic count_tokens (needs a key)"
     )
@@ -167,6 +172,12 @@ def main(argv: list[str] | None = None) -> None:
         overrides["concurrency"] = tuple(int(c) for c in a.concurrency.split(","))
     if a.payloads:
         overrides["payloads"] = tuple(a.payloads.split(","))
+    if a.tls:
+        overrides["tls"] = True
+    if a.tool_latency_ms:
+        overrides["tool_latency_ms"] = a.tool_latency_ms
+    if a.tool_jitter_ms:
+        overrides["tool_jitter_ms"] = a.tool_jitter_ms
     run_dir = run_bench(replace(config, **overrides), a.results, a.provider_tokens)
     print(f"done: {run_dir}", file=sys.stderr)
 

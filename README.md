@@ -203,6 +203,8 @@ Each target is a single `uv run ...` line in the [Makefile](Makefile).
 | `make bench PROFILE=local` | full run on loopback: conformance gate → interleaved blocks → footprint → tokens → report |
 | `make bench PROFILE=netem` | the same with 20 ms ± 5 ms RTT in front of the backend |
 | `make bench PROFILE=netem-remote` | the same delay in front of each client's first hop (remote protocol servers) |
+| `uv run python -m harness.bench --profile <p> --tls` | any profile over HTTPS: every lab server uses TLS 1.3 with a per-run test CA |
+| `uv run python -m harness.bench --profile <p> --tool-latency-ms 20` | any profile with each tool call taking 20 ms inside the backend, like a slower real API |
 | `make smoke` | ~2-minute pipeline check (what CI runs); never reported as results |
 | `make bench-llm` | RQ3 against a live model (needs Anthropic credentials, costs money) |
 | `make replay` | RQ3 scoring on the committed **synthetic** fixtures, offline |

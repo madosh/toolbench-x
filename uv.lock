@@ -2523,6 +2523,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "anthropic" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "hdrhistogram" },
     { name = "httpx" },
@@ -2549,6 +2550,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = "==2.3.0" },
+    { name = "cryptography", specifier = "==50.0.2" },
     { name = "fastapi", specifier = "==0.162.0" },
     { name = "hdrhistogram", specifier = "==0.10.8" },
     { name = "httpx", specifier = "==0.28.1" },

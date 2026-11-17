@@ -27,6 +27,7 @@ from typing import Any, Literal
 import httpx
 
 from arms.base import Endpoints
+from harness import tls as lab_tls
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NetemImpl = Literal["builtin", "toxiproxy"]
@@ -67,11 +68,17 @@ class Lab(AbstractContextManager["Lab"]):
     netem: NetemConfig | None = None
     json_mcp: bool = False  # also start an MCP HTTP server with json_response=True (sensitivity arm A4j)
     hl_mcp: bool = False  # also start an MCP HTTP server built on MCPServer (sensitivity arm A4h)
+    tls: bool = False  # every lab server serves HTTPS with a per-run test CA (harness/tls.py)
     legacy_mcp: bool = False  # also start a stateful MCP HTTP server for handshake-era clients (sensitivity arm A4l)
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
     netem_impl: str = field(init=False, default="none")
+    _undo_tls: Any = field(init=False, default=None)
+
+    @property
+    def scheme(self) -> str:
+        return "https" if self.tls else "http"
 
     def _spawn(self, role: str, args: list[str], port: int) -> None:
         logs = self.work_dir / "logs"
@@ -106,14 +113,14 @@ class Lab(AbstractContextManager["Lab"]):
                 port,
             )
             self.netem_impl = "builtin"
-        return f"http://127.0.0.1:{port}"
+        return f"{self.scheme}://127.0.0.1:{port}"
 
     def _client_url(self, role: str, port: int) -> str:
         """Base URL a client uses for the server on `port`: through its own proxy when the
         network sits on the client side, direct otherwise."""
         if self.netem and self.netem.at == "client":
             return self._start_netem(port, f"netem_{role}")
-        return f"http://127.0.0.1:{port}"
+        return f"{self.scheme}://127.0.0.1:{port}"
 
     def __enter__(self) -> "Lab":
         try:
@@ -124,13 +131,15 @@ class Lab(AbstractContextManager["Lab"]):
         return self
 
     def _start_all(self) -> None:
+        if self.tls:
+            self._undo_tls = lab_tls.enable(lab_tls.make_test_ca(self.work_dir / "tls"))
         size = str(self.size)
         remote_servers = self.netem is not None and self.netem.at == "client"
         if remote_servers and self.netem is not None and self.netem.impl != "builtin":
             raise ValueError("the client-side network placement needs the built-in proxy (one proxy per server)")
         bport = free_port()
         self._spawn("backend", ["-m", "backend", "--port", str(bport), "--size", size], bport)
-        self.backend_direct_url = f"http://127.0.0.1:{bport}"
+        self.backend_direct_url = f"{self.scheme}://127.0.0.1:{bport}"
         # What clients (and the always-local stdio server) use to reach the backend.
         backend_url = self._start_netem(bport) if self.netem else self.backend_direct_url
         # What the lab's own servers use: across the network when it sits in front of the
@@ -143,7 +152,7 @@ class Lab(AbstractContextManager["Lab"]):
 
         gport = free_port()
         audit = self.work_dir / "audit"
-        gw_upstream = f"http://127.0.0.1:{mport}/mcp"  # the gateway always sits next to the MCP server
+        gw_upstream = f"{self.scheme}://127.0.0.1:{mport}/mcp"  # the gateway always sits next to the MCP server
         gw_args = ["--port", str(gport), "--upstream", gw_upstream, "--audit", str(audit / "A5.jsonl")]
         self._spawn("gateway", ["-m", "policy.gateway", *gw_args, "--size", size], gport)
 
@@ -202,6 +211,9 @@ class Lab(AbstractContextManager["Lab"]):
             except subprocess.TimeoutExpired:
                 proc.kill()
         self.procs.clear()
+        if self._undo_tls is not None:
+            self._undo_tls()
+            self._undo_tls = None
 
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None

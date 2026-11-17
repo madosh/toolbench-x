@@ -68,7 +68,22 @@ network hop:
 
 The implementation and placement used are recorded in `meta.json`. The model charges one round
 trip for a new connection (plain TCP). HTTPS adds at least one more for TLS, so the cost of
-opening a connection per call is understated relative to a real HTTPS deployment.
+opening a connection per call is understated relative to a real HTTPS deployment, unless the run
+uses `--tls`.
+
+**HTTPS (`--tls`).** Every lab server (backend, MCP servers, gateway, sidecar) serves HTTPS with
+a certificate signed by a CA generated for that run (`harness/tls.py`), and every client verifies
+it through the standard `SSL_CERT_FILE` trust (plus aiohttp's import-time context in the harness
+process). Servers negotiate TLS 1.3. The proxy forwards TCP bytes, so the TLS handshake crosses
+the simulated network like any other bytes: a new connection then costs two round trips, one
+for TCP and one for TLS. Runs with it carry `-tls` in their id. `tests/test_tls.py` checks that
+every arm passes conformance over verified HTTPS, in both placements.
+
+**A slow tool (`--tool-latency-ms`, `--tool-jitter-ms`).** The backend then waits that long in
+every tool call before answering, standing in for a real API's own work (a database query, a
+downstream service). Protocol overhead does not change; its share of the call does. Every RQ1
+table reports Δp50 as a percentage of A0's p50 for that reason. Runs carry `-tool<N>ms` in
+their id.
 
 *Deviation from the brief, on purpose:* the default implementation is the built-in proxy
 (`harness/netem_proxy.py`), not Toxiproxy. Toxiproxy's latency toxic delays bytes but not
@@ -177,9 +192,11 @@ Generated into every REPORT.md from `meta.json`, plus these standing ones:
 1. Single machine: client, servers and backend share CPU; at concurrency 32 they compete.
 2. Python implementations only; other SDKs may behave differently.
 3. Fake backend: no real database or business logic; server-side work is near zero, which
-   maximises the visible share of protocol overhead.
+   maximises the visible share of protocol overhead. `--tool-latency-ms` adds a fixed tool time
+   to show that share against a slower tool; it is still a wait, not real work on the CPU.
 4. Loopback networking in the `local` profile; the `netem` profiles are a simple latency model
-   (no loss, no bandwidth cap, no TLS: a new connection costs one round trip, not two or more).
+   (no loss, no bandwidth cap). Without `--tls` a new connection costs one round trip, not two
+   or more; with it, TLS 1.3 adds one. TLS 1.2 and session resumption are not modelled.
    Results from one placement of the network do not transfer to the other (M7).
 5. Intervals describe round-to-round variation inside one run on one machine. They say nothing
    about other machines or days; that needs a second run. With few rounds (the runs committed
