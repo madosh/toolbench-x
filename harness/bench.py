@@ -9,24 +9,31 @@ import asyncio
 import json
 import os
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from arms.base import Arm, Endpoints
-from arms.registry import make_arm
+from arms.registry import ARM_PATHS, make_arm
 from harness import calibration, conformance, footprint, tokens
+from harness.capture import CONTROL_PATH
 from harness.config import BenchConfig, Profile, for_profile
 from harness.lab import Lab, NetemConfig
 from harness.live import LiveLog
 from harness.meta import environment, run_id
-from harness.runner import WORKLOAD, cells, run_blocks
+from harness.runner import WORKLOAD, Cell, cells, run_blocks
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+# What the per-block probe calls; its own name so tests can change it without touching WORKLOAD.
+PROBE_CALLS = WORKLOAD
 
 
 class ConformanceError(RuntimeError):
@@ -56,6 +63,12 @@ async def _measure(config: BenchConfig, lab: Lab, run_dir: Path, live: LiveLog) 
     def set_payload(p: str) -> None:
         lab.set_controls(payload=p)
 
+    async def arm_servers(cell: Cell, block: int, count: int) -> None:
+        async with httpx.AsyncClient(timeout=10) as http:
+            for role in ARM_PATHS[cell.arm]:
+                if role in lab.server_urls:
+                    await http.post(lab.server_urls[role] + CONTROL_PATH, json={"block": block, "count": count})
+
     async def body(arms: dict[str, Arm]) -> dict[str, Any]:
         live.emit({"type": "phase", "name": "conformance"})
         report = await conformance.check(arms, set_payload)
@@ -72,7 +85,37 @@ async def _measure(config: BenchConfig, lab: Lab, run_dir: Path, live: LiveLog) 
             raise ConformanceError(f"conformance failed: {report.mismatches[:5]}")
         print(f"conformance ok: {report.checks} checks, 0 mismatches", flush=True)
         live.emit({"type": "phase", "name": "measuring"})
-        out = await run_blocks(config, arms, set_payload, lab.server_pids, lambda s: print(s, flush=True), live=live)
+
+        async def probe(cell: Cell, block: int) -> None:
+            """One untimed call through the arm itself, before warm-up; captured hop by hop."""
+            if config.capture:
+                await arm_servers(cell, block, 1)
+            tool, args = PROBE_CALLS[block % len(PROBE_CALLS)]
+            error = ""
+            t0 = time.perf_counter()
+            try:
+                await arms[cell.arm].call(tool, args)
+            except Exception as exc:  # noqa: BLE001 - recorded in the sample, never raised
+                error = type(exc).__name__
+            ms = (time.perf_counter() - t0) * 1000
+            if config.capture:
+                await arm_servers(cell, block, 0)  # a hop the call never reached must not capture a later call
+            live.emit(
+                {
+                    "type": "sample",
+                    "block": block,
+                    "arm": cell.arm,
+                    "payload": cell.payload,
+                    "concurrency": cell.concurrency,
+                    "tool": tool,
+                    "args": args,
+                    "ms": ms,
+                    "error": error,
+                }
+            )
+
+        progress = lambda line: print(line, flush=True)  # noqa: E731
+        out = await run_blocks(config, arms, set_payload, lab.server_pids, progress, live=live, probe=probe)
         return asdict(out)
 
     return await with_arms(lab.endpoints, config.arms, body)
@@ -150,7 +193,8 @@ def _run(config: BenchConfig, run_dir: Path, live: LiveLog, provider_tokens: boo
         }
     )
 
-    with Lab(run_dir, size=config.catalogue_size, netem=netem, tls=config.tls, **_sensitivity_servers(config)) as lab:
+    options = {"netem": netem, "tls": config.tls, "capture": config.capture, **_sensitivity_servers(config)}
+    with Lab(run_dir, size=config.catalogue_size, **options) as lab:  # type: ignore[arg-type]
         if config.tool_latency_ms:
             lab.set_controls(latency_ms=config.tool_latency_ms, jitter_ms=config.tool_jitter_ms)
         meta["netem_impl"] = lab.netem_impl
