@@ -22,8 +22,9 @@ from arms.registry import make_arm
 from harness import calibration, conformance, footprint, tokens
 from harness.config import BenchConfig, Profile, for_profile
 from harness.lab import Lab, NetemConfig
+from harness.live import LiveLog
 from harness.meta import environment, run_id
-from harness.runner import WORKLOAD, run_blocks
+from harness.runner import WORKLOAD, cells, run_blocks
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -51,17 +52,27 @@ def write_parquet(path: Path, rows: list[dict[str, Any]]) -> None:
         pq.write_table(pa.Table.from_pylist(rows), path, compression="zstd")
 
 
-async def _measure(config: BenchConfig, lab: Lab, run_dir: Path) -> dict[str, Any]:
+async def _measure(config: BenchConfig, lab: Lab, run_dir: Path, live: LiveLog) -> dict[str, Any]:
     def set_payload(p: str) -> None:
         lab.set_controls(payload=p)
 
     async def body(arms: dict[str, Arm]) -> dict[str, Any]:
+        live.emit({"type": "phase", "name": "conformance"})
         report = await conformance.check(arms, set_payload)
         (run_dir / "conformance.json").write_text(json.dumps(report.to_dict(), indent=2))
+        live.emit(
+            {
+                "type": "conformance",
+                "ok": report.ok,
+                "checks": report.checks,
+                "mismatches": [asdict(m) for m in report.mismatches[:5]],
+            }
+        )
         if not report.ok:
             raise ConformanceError(f"conformance failed: {report.mismatches[:5]}")
         print(f"conformance ok: {report.checks} checks, 0 mismatches", flush=True)
-        out = await run_blocks(config, arms, set_payload, lab.server_pids, lambda s: print(s, flush=True))
+        live.emit({"type": "phase", "name": "measuring"})
+        out = await run_blocks(config, arms, set_payload, lab.server_pids, lambda s: print(s, flush=True), live=live)
         return asdict(out)
 
     return await with_arms(lab.endpoints, config.arms, body)
@@ -107,22 +118,52 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
         raise ValueError("A0 is required: every overhead is a delta over A0 and conformance is checked against it")
     run_dir = results_root / run_id(config.label)
     run_dir.mkdir(parents=True)
+    live = LiveLog(run_dir / "live.jsonl")
+    try:
+        _run(config, run_dir, live, provider_tokens)
+    except BaseException as exc:
+        live.emit({"type": "failed", "error": type(exc).__name__, "message": str(exc)[:500]})
+        raise
+    live.emit({"type": "done"})
+    return run_dir
+
+
+def _run(config: BenchConfig, run_dir: Path, live: LiveLog, provider_tokens: bool) -> None:
     impl = os.environ.get("NETEM_IMPL", "builtin")
     netem = NetemConfig(impl=impl, at=config.netem_at) if config.netem else None  # type: ignore[arg-type]
     meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
+    live.emit(
+        {
+            "type": "run",
+            "run_id": run_dir.name,
+            "label": config.label,
+            "profile": config.profile,
+            "arms": list(config.arms),
+            "payloads": list(config.payloads),
+            "concurrency": list(config.concurrency),
+            "rounds": config.rounds,
+            "blocks": config.rounds * len(cells(config)),
+            "commit": meta["environment"]["git_commit"],
+            "tls": config.tls,
+            "tool_latency_ms": config.tool_latency_ms,
+        }
+    )
 
     with Lab(run_dir, size=config.catalogue_size, netem=netem, tls=config.tls, **_sensitivity_servers(config)) as lab:
         if config.tool_latency_ms:
             lab.set_controls(latency_ms=config.tool_latency_ms, jitter_ms=config.tool_jitter_ms)
         meta["netem_impl"] = lab.netem_impl
         meta["netem"] = asdict(netem) if netem else None
-        out = asyncio.run(_measure(config, lab, run_dir))
+        out = asyncio.run(_measure(config, lab, run_dir, live))
+        live.emit({"type": "phase", "name": "footprint"})
         print("measuring client footprint...", flush=True)
         foot = _footprint(config, lab)
+        live.emit({"type": "phase", "name": "calibration"})
         print("calibrating HTTP client floors...", flush=True)
         calib = asyncio.run(calibration.run(lab.endpoints.backend_url, config.measured_per_round, config.warmup))
     meta["block_order"] = out["order"]
+    live.emit({"type": "phase", "name": "tokens"})
     print("counting tokens...", flush=True)
     tok = _tokens(config, run_dir, provider_tokens)
 
@@ -136,8 +177,8 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
 
     from report.build import build
 
+    live.emit({"type": "phase", "name": "report"})
     build(run_dir)
-    return run_dir
 
 
 def main(argv: list[str] | None = None) -> None:

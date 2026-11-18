@@ -5,13 +5,16 @@ import gc
 import os
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from arms.base import Arm
 from harness.config import BenchConfig
 from harness.rss import RssSampler
+
+if TYPE_CHECKING:
+    from harness.live import LiveLog
 
 # Fixed read-only rotation, identical for every arm (SPEC §8).
 WORKLOAD: tuple[tuple[str, dict[str, Any]], ...] = (
@@ -90,7 +93,12 @@ async def run_blocks(
     set_payload: Callable[[str], Any],
     pids: Callable[[], dict[str, int]],
     progress: Callable[[str], None] = print,
+    live: "LiveLog | None" = None,
+    probe: Callable[[Cell, int], Awaitable[None]] | None = None,
 ) -> RunOutput:
+    """`probe(cell, block)` runs before each block's warm-up (untimed); `live` gets one event per block."""
+    from harness.live import block_event
+
     plan = schedule(cells(config), config.rounds, config.seed)
     out = RunOutput([], [], [], [[asdict(c) for c in rnd] for rnd in plan])
     block = 0
@@ -99,6 +107,8 @@ async def run_blocks(
             set_payload(cell.payload)
             arm = arms[cell.arm]
             gc.collect()
+            if probe is not None:
+                await probe(cell, block)
             await run_phase(arm, config.warmup, cell.concurrency)
             sampler_pids = {**pids(), **arm.server_pids(), "harness": os.getpid()}
             with RssSampler(sampler_pids) as sampler:
@@ -110,6 +120,8 @@ async def run_blocks(
                 {**base, "n": len(results), "ok": ok, "wall_ns": wall, "throughput_rps": len(results) / (wall / 1e9)}
             )
             out.rss.extend({**base, **asdict(s)} for s in sampler.stats())
+            if live is not None:
+                live.emit(block_event(cell, rnd, block, results, wall))
             progress(
                 f"round {rnd + 1}/{config.rounds} block {block + 1}: "
                 f"{cell.arm} {cell.payload} c={cell.concurrency} ok={ok}/{len(results)}"
