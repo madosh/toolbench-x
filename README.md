@@ -260,6 +260,20 @@ themselves afterwards, so no timed call is recorded or slowed. `--no-capture` tu
 live log is still written). Capture files and per-run TLS keys are git-ignored; `live.jsonl` is
 committed with a run.
 
+**Does capture change the numbers?** No. Two back-to-back `local` runs on one VM and one commit
+(`aad6055`, eight headline arms, 10 rounds, 144,000 calls each), one with capture and one with
+`--no-capture`. Δp50 over A0 at one call at a time, small payload:
+
+| | A1 | A1p | A3 | A4 | A4j | A5 | A6 |
+|---|---|---|---|---|---|---|---|
+| capture on | +0.00 | −0.64 | +2.72 | +4.79 | +4.44 | +7.32 | +2.44 |
+| capture off | +0.05 | −0.71 | +2.69 | +4.88 | +4.53 | +7.39 | +2.37 |
+
+Across all 21 arm × payload cells the difference is at most 0.19 ms, every one inside the
+round-to-round interval, and it points both ways (capture-on lower in 15, higher in 6; mean
+−0.05 ms). Both runs had 0 failed calls. Reports: [capture on](results/sensitivity/20261118T024403Z-local-b56aa9/REPORT.md),
+[capture off](results/sensitivity/20261118T030543Z-local-b56aa9/REPORT.md).
+
 ## How to reproduce publishable numbers
 
 1. **Use a clean Linux VM**, not a laptop (the reference setup is a GCP `e2-standard-4`, Ubuntu
