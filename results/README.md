@@ -27,3 +27,12 @@ separate VM at commit `e52d716` and also serve as a replication of the headline 
 It also holds three runs at commit `70b7b16` from a third VM: A4j local and netem (MCP with
 `json_response=True`), and a Toxiproxy netem run (arms A0, A1, A1p, A4) that shows Toxiproxy hides
 the per-connection cost that the lab's own proxy charges.
+
+From 2026-11-17, one VM (machine id `1a778dc17718`), 10 rounds each:
+
+- A4h (MCP server on the high-level `MCPServer`): local, netem, netem-remote at commit `e351758`
+  (arms A0, A4, A4h). The first attempt crashed on a keep-alive race and was discarded; the fix
+  (`harness/serving.py`, 30 s server keep-alive) is in `e351758`.
+- A4l (MCP on the 2025-11-25 handshake era): local, netem, netem-remote at commit `6fd8fe9`
+  (arms A0, A4, A4l).
+

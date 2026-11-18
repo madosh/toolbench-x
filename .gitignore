@@ -23,3 +23,4 @@ results/**/tokens_*/
 
 # Working documents (project brief, article draft, diagram sources): local only
 docs/
+results/**/tls/

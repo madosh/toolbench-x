@@ -307,6 +307,46 @@ comparison with UTCP at concurrency 1. An earlier pair of runs (commit `70b7b16`
 pointed the same way: [local](results/sensitivity/20261109T022949Z-local-b56aa9/REPORT.md),
 [netem](results/sensitivity/20261109T023636Z-netem-b56aa9/REPORT.md).
 
+### Sensitivity: the high-level `MCPServer` API (A4h)
+
+The headline MCP arms use the SDK's low-level `Server`, a best case. A4h serves the same tools from
+typed functions on `MCPServer`, the API most servers are written with: Pydantic validates every
+call's arguments, each tool publishes an `outputSchema`, and each result is sent twice (as
+`structuredContent` and as indented JSON text). Δp50 over A0, one call at a time, A4 and A4h in the
+same run (commit `e351758`, 10 rounds, one e2-standard-4):
+
+| Payload | A4 (local / netem / netem-remote) | A4h (local / netem / netem-remote) | Reading |
+|---|---|---|---|
+| small, ≈200 B | +4.98 / +4.81 / +5.13 ms | +4.27 / +4.32 / +4.96 ms | no measurable difference |
+| medium, ≈5 KB | +4.97 / +4.51 / +4.88 ms | +4.99 / +4.86 / +5.24 ms | no measurable difference |
+| large, ≈100 KB | +5.93 / +5.95 / +6.59 ms | **+15.79 / +15.84 / +16.65 ms** | A4h about 10 ms slower |
+| large, c=8 | +18.4 / +13.2 / +14.1 ms | **+65.4 / +67.8 / +65.5 ms** | A4h about 50 ms slower |
+
+For typical small results the API choice costs nothing measurable; for large results, sending and
+validating everything twice dominates. The model-facing tool list is also larger: 3,884 tokens for
+40 tools against 3,247, because Pydantic adds `title` keys. Reports: [local](results/sensitivity/20261117T205350Z-local-b56aa9/REPORT.md), [netem](results/sensitivity/20261117T210445Z-netem-b56aa9/REPORT.md), [netem-remote](results/sensitivity/20261117T213224Z-netem-remote-b56aa9/REPORT.md).
+
+### Sensitivity: the previous MCP protocol era (A4l)
+
+The headline MCP arms speak 2026-07-28. A4l runs the same server code stateful, with the client in
+`mode="legacy"`: it negotiates 2025-11-25 through `initialize`, keeps an `Mcp-Session-Id` and gets
+SSE responses, the handshake era's defaults, on the same SDK (commit `6fd8fe9`, 10 rounds):
+
+| Placement | A4, 2026-07-28 | A4l, 2025-11-25 |
+|---|---|---|
+| same machine, small | +4.71 ms [+4.40, +5.03] | +5.20 ms [+5.04, +5.36] |
+| `netem`, small | +4.69 ms [+4.50, +4.88] | +5.52 ms [+5.29, +5.76] |
+| **`netem-remote`, small** | +5.21 ms [+4.87, +5.55] | **+26.14 ms [+25.74, +26.54]** |
+| `netem-remote`, large | +6.48 ms [+6.23, +6.73] | **+28.97 ms [+28.59, +29.36]** |
+
+On one machine the older era costs about 0.5 to 1 ms more per call (2 to 15 ms more with 8 calls
+in flight). With the MCP server 20 ms away it costs a whole extra round trip per call: the SDK
+client in legacy mode closes its connection after each SSE response, although the server answers
+`connection: keep-alive`, so every call opens a new connection
+([tests/test_connections_per_call.py](tests/test_connections_per_call.py) counts ten for ten
+calls). It is the same mechanism as stock UTCP's penalty, on the MCP side: MCP's flat cost across a
+network holds for 2026-07-28 only. Reports: [local](results/sensitivity/20261117T220410Z-local-b56aa9/REPORT.md), [netem](results/sensitivity/20261117T221331Z-netem-b56aa9/REPORT.md), [netem-remote](results/sensitivity/20261117T224003Z-netem-remote-b56aa9/REPORT.md).
+
 ### Sensitivity: would Toxiproxy have shown the UTCP penalty?
 
 No. The same arms with `NETEM_IMPL=toxiproxy` (Toxiproxy 2.13.0, 10 ms ± 2 ms each way):
