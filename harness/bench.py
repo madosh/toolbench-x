@@ -225,7 +225,7 @@ def _run(config: BenchConfig, run_dir: Path, live: LiveLog, provider_tokens: boo
     build(run_dir)
 
 
-def main(argv: list[str] | None = None) -> None:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="toolbench-x benchmark run")
     parser.add_argument("--profile", choices=["local", "netem", "netem-remote", "smoke"], default="local")
     parser.add_argument("--results", type=Path, default=REPO_ROOT / "results")
@@ -239,11 +239,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--tool-latency-ms", type=float, help="time the backend spends in each tool call")
     parser.add_argument("--tool-jitter-ms", type=float, help="uniform jitter around --tool-latency-ms")
     parser.add_argument(
+        "--no-capture", action="store_true", help="no per-block probe capture (live.jsonl is still written)"
+    )
+    parser.add_argument(
         "--provider-tokens", action="store_true", help="also count with Anthropic count_tokens (needs a key)"
     )
-    a = parser.parse_args(argv)
+    return parser
+
+
+def config_from_args(argv: list[str] | None = None) -> BenchConfig:
+    a = _parser().parse_args(argv)
     profile: Profile = a.profile
-    config = for_profile(profile)
     overrides: dict[str, Any] = {}
     if a.arms:
         overrides["arms"] = tuple(a.arms.split(","))
@@ -263,7 +269,14 @@ def main(argv: list[str] | None = None) -> None:
         overrides["tool_latency_ms"] = a.tool_latency_ms
     if a.tool_jitter_ms:
         overrides["tool_jitter_ms"] = a.tool_jitter_ms
-    run_dir = run_bench(replace(config, **overrides), a.results, a.provider_tokens)
+    if a.no_capture:
+        overrides["capture"] = False
+    return replace(for_profile(profile), **overrides)
+
+
+def main(argv: list[str] | None = None) -> None:
+    a = _parser().parse_args(argv)
+    run_dir = run_bench(config_from_args(argv), a.results, a.provider_tokens)
     print(f"done: {run_dir}", file=sys.stderr)
 
 

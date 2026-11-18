@@ -483,7 +483,8 @@ def header(meta: dict[str, Any], conformance: dict[str, Any]) -> str:
             "",
             f"- Profile **{cfg['profile']}**; netem: `{meta.get('netem_impl', 'none')}`; "
             f"transport: {'HTTPS (TLS 1.3, per-run test CA)' if cfg.get('tls') else 'plain HTTP'}; "
-            f"tool latency: {_tool_latency(cfg)}",
+            f"tool latency: {_tool_latency(cfg)}; "
+            f"capture: {'on (one probe call per block, untimed)' if cfg.get('capture') else 'off'}",
             f"- Arms {', '.join(cfg['arms'])}; payloads {', '.join(cfg['payloads'])}; concurrency {concurrency}",
             f"- {cfg['measured_per_cell']} measured calls per cell over {cfg['rounds']} rounds, "
             f"{cfg['warmup']} warm-up calls per block, seed {cfg['seed']}",

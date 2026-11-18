@@ -33,3 +33,31 @@ def test_tool_latency_is_spent_inside_the_backend(tmp_path: Path) -> None:
             slow = time.perf_counter() - t0
     assert slow >= 0.050
     assert slow - fast >= 0.045
+
+
+def test_capture_is_on_by_default() -> None:
+    config = for_profile("local")
+    assert config.capture is True
+    assert config.label == "local"  # the default does not change run ids
+
+
+def test_no_capture_flag_turns_it_off() -> None:
+    from harness.bench import config_from_args
+
+    assert config_from_args(["--profile", "local"]).capture is True
+    assert config_from_args(["--profile", "local", "--no-capture"]).capture is False
+
+
+def test_report_header_states_capture() -> None:
+    import json
+
+    from report.build import header
+
+    meta = json.loads(Path("results/reference/20261110T190256Z-local-b56aa9/meta.json").read_text(encoding="utf-8"))
+    conformance = {"ok": True, "checks": 1}
+    meta["config"]["capture"] = True
+    assert "capture: on (one probe call per block, untimed)" in header(meta, conformance)
+    meta["config"]["capture"] = False
+    assert "capture: off" in header(meta, conformance)
+    del meta["config"]["capture"]  # runs from before the feature
+    assert "capture: off" in header(meta, conformance)
