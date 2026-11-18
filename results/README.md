@@ -35,4 +35,7 @@ From 2026-11-17, one VM (machine id `1a778dc17718`), 10 rounds each:
   (`harness/serving.py`, 30 s server keep-alive) is in `e351758`.
 - A4l (MCP on the 2025-11-25 handshake era): local, netem, netem-remote at commit `6fd8fe9`
   (arms A0, A4, A4l).
+- HTTPS (`--tls`, TLS 1.3) at commit `0f12e2d` (arms A0, A1, A1p, A3, A4, A5, A6): local and
+  netem-remote; and netem-remote with a 20 ms ± 5 ms tool behind the API (`--tool-latency-ms 20`,
+  arms A0, A1, A1p, A4, A5, A6).
 

@@ -347,6 +347,37 @@ client in legacy mode closes its connection after each SSE response, although th
 calls). It is the same mechanism as stock UTCP's penalty, on the MCP side: MCP's flat cost across a
 network holds for 2026-07-28 only. Reports: [local](results/sensitivity/20261117T220410Z-local-b56aa9/REPORT.md), [netem](results/sensitivity/20261117T221331Z-netem-b56aa9/REPORT.md), [netem-remote](results/sensitivity/20261117T224003Z-netem-remote-b56aa9/REPORT.md).
 
+### Sensitivity: HTTPS, and a tool that takes 20 ms
+
+Production tool traffic is HTTPS and real tools take time. These runs add both (`--tls`, TLS 1.3
+with certificates verified by every client; `--tool-latency-ms 20 --tool-jitter-ms 5`). Same VM,
+commit `0f12e2d`, 10 rounds, Δp50 over A0, small payload, one call at a time. The plain-HTTP
+columns are the headline runs.
+
+| Arm | Same machine, HTTP | Same machine, HTTPS | 20 ms away, HTTP | 20 ms away, HTTPS | 20 ms away, HTTPS, 20 ms tool |
+|---|---|---|---|---|---|
+| A1, UTCP (stock) | +0.00 ms | +2.75 ms | +21.60 ms | **+47.35 ms** | **+46.90 ms (+102%)** |
+| A1p, UTCP (pooled) | −0.69 ms | −0.64 ms | −0.45 ms | −0.39 ms | −0.58 ms (−1%) |
+| A3, MCP stdio | +2.55 ms | +3.01 ms | +3.00 ms | +2.90 ms | not run |
+| A4, MCP HTTP | +4.39 ms | +5.30 ms | +4.95 ms | +5.34 ms | +5.69 ms (+12%) |
+| A5, MCP + gateway | +6.79 ms | +7.92 ms | +7.37 ms | +8.01 ms | +8.31 ms (+18%) |
+| A6, UTCP + sidecar | +2.24 ms | +5.30 ms | +23.89 ms | **+48.99 ms** | **+49.73 ms (+108%)** |
+| A0's own p50 | 1.7 ms | 1.9 ms | 25.0 ms | 25.3 ms | 46.2 ms |
+
+"20 ms away" is `netem-remote`: the network sits in front of each client's first hop. The last
+column's percentages are the extra time as a share of A0's whole call.
+
+- **A connection per call costs a TLS handshake too.** On one machine that is CPU work (+2.7 ms for
+  stock UTCP); across a network it is a second round trip: stock UTCP pays two (TCP, then TLS),
+  +47 ms per call. The client floors agree: the same GET takes 24.4 ms on a reused connection and
+  72.1 ms with a new HTTPS session per call.
+- **MCP over HTTP stays at about 5 to 6 ms** in every setting, because its connections are reused.
+- **With a 20 ms tool behind the API**, stock UTCP doubles the time of a tool call; MCP adds 12%,
+  MCP with a gateway 18%. Pooled UTCP stays at plain-HTTP cost.
+
+Reports: [local, HTTPS](results/sensitivity/20261117T231335Z-local-tls-b56aa9/REPORT.md), [netem-remote, HTTPS](results/sensitivity/20261117T233550Z-netem-remote-tls-b56aa9/REPORT.md),
+[netem-remote, HTTPS, 20 ms tool](results/sensitivity/20261118T005700Z-netem-remote-tls-tool20ms-b56aa9/REPORT.md).
+
 ### Sensitivity: would Toxiproxy have shown the UTCP penalty?
 
 No. The same arms with `NETEM_IMPL=toxiproxy` (Toxiproxy 2.13.0, 10 ms ± 2 ms each way):
