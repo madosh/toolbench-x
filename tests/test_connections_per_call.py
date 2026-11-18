@@ -3,6 +3,7 @@ server it talks to. No timing involved, so it holds on any machine: it is the st
 behind the network result (a new connection costs a round trip; a reused one does not)."""
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -95,3 +96,17 @@ async def test_utcp_client_opens_a_connection_per_call_to_the_sidecar(lab: Lab) 
     async with CountingProxy(lab.endpoints.sidecar_url) as proxy:
         endpoints = Endpoints(backend_url=lab.endpoints.backend_url, sidecar_url=proxy.url, catalogue_size=lab.size)
         assert await _new_connections("A6", endpoints, proxy) == CALLS
+
+
+async def test_legacy_mcp_client_opens_a_connection_per_call(tmp_path: Path) -> None:
+    """A4l, the 2025-11-25 era on mcp 2.3.0: the server answers keep-alive, yet the SDK client
+    closes the connection after each SSE response, so every call opens a new one. This is why
+    A4l pays an extra round trip per call when the MCP server is remote (netem-remote)."""
+    with Lab(tmp_path, size=10, legacy_mcp=True) as legacy_lab:
+        async with CountingProxy(legacy_lab.endpoints.mcp_legacy_url) as proxy:
+            endpoints = Endpoints(
+                backend_url=legacy_lab.endpoints.backend_url,
+                mcp_legacy_url=proxy.url + "/mcp",
+                catalogue_size=legacy_lab.size,
+            )
+            assert await _new_connections("A4l", endpoints, proxy) == CALLS
