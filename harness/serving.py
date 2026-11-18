@@ -13,16 +13,25 @@ With `--tls` the lab sets the certificate environment variables (`harness/tls.py
 server started through `serve` speaks HTTPS.
 """
 
+import os
+from pathlib import Path
 from typing import Any
 
 import uvicorn
 
+from harness.capture import CaptureMiddleware
 from harness.tls import server_files
+
+CAPTURE_DIR_ENV = "TBX_CAPTURE_DIR"
+CAPTURE_ROLE_ENV = "TBX_CAPTURE_ROLE"
 
 SERVER_KEEP_ALIVE_S = 30
 
 
 def serve(app: Any, port: int, host: str = "127.0.0.1") -> None:
+    capture_dir, role = os.environ.get(CAPTURE_DIR_ENV), os.environ.get(CAPTURE_ROLE_ENV)
+    if capture_dir and role:
+        app = CaptureMiddleware(app, role=role, out_file=Path(capture_dir) / f"{role}.jsonl")
     tls = server_files()
     uvicorn.run(
         app,
