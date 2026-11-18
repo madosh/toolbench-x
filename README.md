@@ -232,6 +232,34 @@ The only secret the lab ever uses is the Anthropic key for the opt-in RQ3 run. K
 the repo: copy [`.env.example`](.env.example) to `.env` (git-ignored) and run
 `uv run --env-file .env python -m llm.run`, or export `ANTHROPIC_API_KEY` in your shell.
 
+## Watching a run live
+
+Every run writes `live.jsonl` to its folder as it goes (one line per block, phase changes, the
+end), and by default captures one untimed probe call per block at every lab server on that arm's
+path. A small dashboard turns both into a live page:
+
+```bash
+uv run python -m dashboard            # serves http://127.0.0.1:8790, follows the newest run in results/
+uv run python -m harness.bench --profile local
+```
+
+- **Header:** phase, round and block, ETA, error count, transport and options.
+- **Live Δp50 over A0:** each arm's running extra latency for a chosen payload and concurrency,
+  one dot per round. A running estimate; the report's intervals come when the run ends.
+- **Calls and inspector:** one sample call per block, plus any block whose timed calls failed.
+  Selecting a call shows every hop it took (for A5: client → MCP gateway → MCP server →
+  backend) with request and response headers, JSON-RPC bodies and SSE frames, sizes, server
+  time, and whether the connection was new or reused.
+
+On a VM the dashboard listens on the VM's loopback only; open it from your laptop through an SSH
+tunnel: `ssh -L 8790:127.0.0.1:8790 <vm>`, then `http://localhost:8790`. Finished runs replay
+from their `live.jsonl`; runs from before this feature are listed as "no live log".
+
+Capture happens before each block's warm-up, through the arm's own client, and the servers disarm
+themselves afterwards, so no timed call is recorded or slowed. `--no-capture` turns it off (the
+live log is still written). Capture files and per-run TLS keys are git-ignored; `live.jsonl` is
+committed with a run.
+
 ## How to reproduce publishable numbers
 
 1. **Use a clean Linux VM**, not a laptop (the reference setup is a GCP `e2-standard-4`, Ubuntu

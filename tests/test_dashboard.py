@@ -103,3 +103,14 @@ def test_old_runs_without_live_log_do_not_break_the_listing(results: Path) -> No
     resp = TestClient(create_app(results)).get("/api/runs")
     assert resp.status_code == 200
     assert {r["id"]: r["status"] for r in resp.json()}["reference/r-no-log"] == "no live log"
+
+
+def test_page_is_self_contained(results: Path) -> None:
+    resp = TestClient(create_app(results)).get("/")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/html")
+    html = resp.text
+    for needle in ('id="bars"', 'id="calls"', 'id="detail"', "/api/events", "/api/sample", "/api/runs"):
+        assert needle in html, needle
+    for tag in ("<script src=", "<link ", "@import"):
+        assert tag not in html, tag  # no external resources: works offline and on a VM

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toolbench-x live</title>
+<style>
+:root { --bg:#0f1318; --panel:#161b22; --line:#262d36; --fg:#e3e8ef; --muted:#8b96a5;
+  --utcp:#4fd1b5; --mcp:#b49cf5; --base:#9aa4b2; --bad:#ff7b72; --good:#7ee787; --warn:#f0b35a; --accent:#79a8ff;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui, "Segoe UI", sans-serif; }
+header { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+header b { font-weight:600; font-size:15px; }
+.pill { font:12px var(--mono); padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+.pill.live { color:var(--good); border-color:var(--good); }
+.pill.bad { color:var(--bad); border-color:var(--bad); }
+.pill.warn { color:var(--warn); border-color:var(--warn); }
+select { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:12px var(--mono); max-width:340px; }
+main { display:grid; grid-template-columns: minmax(300px, 1fr) minmax(280px, 0.95fr) minmax(380px, 1.6fr); gap:12px; padding:12px 16px; height: calc(100vh - 54px); }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; height:auto; } }
+section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; min-width:0; overflow:auto; }
+h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; font-weight:600; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.bar-row { display:grid; grid-template-columns: 46px 1fr 104px 58px; gap:8px; align-items:center; margin:8px 0; font:12px var(--mono); }
+.bar-track { position:relative; height:14px; background:var(--bg); border-radius:3px; }
+.bar { position:absolute; top:0; bottom:0; border-radius:3px; }
+.zero { position:absolute; top:-3px; bottom:-3px; width:1px; background:var(--muted); }
+.val { text-align:right; }
+.note { color:var(--muted); font-size:12px; margin-top:12px; }
+.call { display:grid; grid-template-columns: 44px 1fr auto; gap:2px 8px; padding:7px 8px; border-radius:6px; cursor:pointer; border:1px solid transparent; font:12px var(--mono); }
+.call:hover { background:#1c232c; }
+.call.sel { border-color:var(--accent); background:#1a2230; }
+.call .tool { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.call .meta { grid-column:2 / 4; color:var(--muted); font-size:11px; }
+.call.err .tool, .call.err .ms { color:var(--bad); }
+.tag { font:600 11px var(--mono); }
+.t-UTCP { color:var(--utcp); } .t-MCP { color:var(--mcp); } .t-HTTP { color:var(--base); }
+.pending { display:none; margin:0 0 8px; font:12px var(--mono); color:var(--accent); background:none; border:1px dashed var(--accent); border-radius:6px; padding:4px 8px; cursor:pointer; width:100%; }
+.hop { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:12px; }
+.hop h3 { margin:0 0 6px; font:600 13px var(--mono); display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+pre { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:12px/1.5 var(--mono); white-space:pre-wrap; word-break:break-all; margin:4px 0 10px; max-height:300px; overflow:auto; }
+.kv { font:12px var(--mono); color:var(--muted); margin:2px 0 8px; }
+.kv b { color:var(--fg); font-weight:500; }
+.dir { font:600 12px var(--mono); margin-top:6px; color:var(--muted); }
+.conn-new { color:var(--warn); } .conn-reused { color:var(--good); }
+label.follow { font:12px var(--mono); color:var(--muted); display:flex; gap:6px; align-items:center; text-transform:none; letter-spacing:0; }
+.empty { color:var(--muted); font-size:13px; padding:16px 4px; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<header>
+  <b>toolbench-x live</b>
+  <select id="picker" aria-label="Run"></select>
+  <span id="status" class="pill">connecting</span>
+  <span id="phase" class="pill">phase –</span>
+  <span id="progress" class="pill">round –/– · block –/–</span>
+  <span id="eta" class="pill">ETA –</span>
+  <span id="errors" class="pill">errors 0</span>
+  <span id="opts" class="pill">–</span>
+</header>
+<main>
+  <section aria-label="Live latency">
+    <h2>Live Δp50 over A0 <select id="cell" aria-label="Cell"></select></h2>
+    <div id="bars"><div class="empty">Waiting for the first round…</div></div>
+    <div class="note">Per arm: mean of per-round (arm p50 − A0 p50) for the selected payload and concurrency, updated after every block. Dots: one per round. A running estimate; the report's intervals come when the run ends.</div>
+  </section>
+  <section aria-label="Calls">
+    <h2>Calls <label class="follow"><input type="checkbox" id="follow" checked> follow newest</label></h2>
+    <button id="pending" class="pending" type="button"></button>
+    <div id="calls"><div class="empty">One untimed sample call per block appears here, plus any block whose timed calls failed.</div></div>
+  </section>
+  <section aria-label="Inspector">
+    <h2>Inspector</h2>
+    <div id="detail"><div class="empty">Select a call to see every hop: headers, JSON-RPC and SSE frames, sizes, connection reuse.</div></div>
+  </section>
+</main>
+<script>
+const PROTO = { A0: "HTTP", A1: "UTCP", A1p: "UTCP", A6: "UTCP", A3: "MCP", A4: "MCP", A4j: "MCP", A4h: "MCP", A4l: "MCP", A5: "MCP" };
+const COLOR = { HTTP: "var(--base)", UTCP: "var(--utcp)", MCP: "var(--mcp)" };
+const ROLE = { backend: "backend (tool API)", mcp_http: "MCP server", gateway: "MCP gateway (policy)", sidecar: "UTCP sidecar (policy)",
+  mcp_http_json: "MCP server (JSON responses)", mcp_http_hl: "MCP server (MCPServer)", mcp_http_legacy: "MCP server (2025-11-25)" };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+let run = null, runId = null, source = null, blocks = [], entries = [], pending = [], errors = 0, finished = false;
+let followRuns = true;
+// A link like #run=<id>&block=<n> opens that run and selects that block's sample call.
+const linked = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+if (linked.run) followRuns = false;
+
+function reset(id) {
+  if (source) source.close();
+  runId = id; run = null; blocks = []; entries = []; pending = []; errors = 0; finished = false;
+  $("calls").innerHTML = ""; $("detail").innerHTML = '<div class="empty">Select a call.</div>';
+  $("bars").innerHTML = '<div class="empty">Waiting for the first round…</div>';
+  showPending();
+  source = new EventSource("/api/events?run=" + encodeURIComponent(id));
+  source.onopen = () => setStatus("live", "live");
+  source.onerror = () => { if (!finished) setStatus(finished ? "finished" : "reconnecting…", "warn"); };
+  source.onmessage = (m) => onEvent(JSON.parse(m.data));
+}
+
+function setStatus(text, kind) { $("status").textContent = text; $("status").className = "pill " + (kind || ""); }
+
+function onEvent(e) {
+  if (e.type === "run") {
+    run = e;
+    const sel = $("cell"); const keep = sel.value; sel.innerHTML = "";
+    for (const p of e.payloads) for (const c of e.concurrency) sel.add(new Option(`${p} · c=${c}`, `${p}|${c}`));
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    const opts = [e.label, (e.commit || "").slice(0, 7), e.tls ? "HTTPS" : "HTTP", e.tool_latency_ms ? `tool ${e.tool_latency_ms} ms` : null].filter(Boolean);
+    $("opts").textContent = opts.join(" · ");
+    return;
+  }
+  if (!run) return;
+  if (e.type === "phase") { $("phase").textContent = "phase " + e.name; return; }
+  if (e.type === "conformance") { if (!e.ok) addEntry({ kind: "error", text: `conformance failed: ${e.mismatches.length} mismatches`, e }); return; }
+  if (e.type === "block") {
+    blocks.push(e); const failed = e.n - e.ok; errors += failed;
+    if (failed > 0) addEntry({ kind: "error", e, text: Object.entries(e.errors).map(([k, v]) => `${k}×${v}`).join(", ") });
+    header(); bars(); return;
+  }
+  if (e.type === "sample") {
+    if (linked.block !== undefined && Number(linked.block) === e.block) {
+      const entry = { kind: "sample", e }; entries.push(entry); entry.i = entries.length - 1;
+      $("follow").checked = false; render(entry); select(entry.i); delete linked.block; return;
+    }
+    addEntry({ kind: "sample", e }); return;
+  }
+  if (e.type === "done" || e.type === "failed") {
+    finished = true; source.close();
+    setStatus(e.type === "done" ? "finished" : "failed: " + e.error, e.type === "done" ? "" : "bad");
+    $("eta").textContent = e.type === "done" ? "done" : "stopped";
+  }
+}
+
+function header() {
+  const last = blocks[blocks.length - 1];
+  $("progress").textContent = `round ${last.round + 1}/${run.rounds} · block ${blocks.length}/${run.blocks}`;
+  if (blocks.length > 1 && !finished) {
+    const left = (run.blocks - blocks.length) * ((last.t - run.t) / blocks.length);
+    $("eta").textContent = left > 0 ? `ETA ${Math.max(1, Math.round(left / 60))} min` : "ETA –";
+  }
+  $("errors").textContent = `errors ${errors}`; $("errors").className = "pill" + (errors ? " bad" : "");
+}
+
+function deltas(payload, conc) {
+  const byRound = {};
+  for (const b of blocks) if (b.payload === payload && b.concurrency === conc && b.p50 != null) (byRound[b.round] ??= {})[b.arm] = b.p50;
+  const out = {};
+  for (const arm of run.arms) if (arm !== "A0")
+    out[arm] = Object.keys(byRound).sort((a, b) => a - b).filter((r) => byRound[r].A0 != null && byRound[r][arm] != null).map((r) => byRound[r][arm] - byRound[r].A0);
+  return out;
+}
+
+function dots(v) {
+  if (!v.length) return "";
+  const w = 58, h = 14, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">` + v.map((x, i) =>
+    `<circle cx="${4 + i * ((w - 8) / Math.max(1, run.rounds - 1))}" cy="${h - 2 - ((x - lo) / span) * (h - 4)}" r="1.8" fill="currentColor"/>`).join("") + "</svg>";
+}
+
+function bars() {
+  if (!run || !$("cell").value) return;
+  const [payload, c] = $("cell").value.split("|");
+  const d = deltas(payload, Number(c)), all = Object.values(d).flat();
+  if (!all.length) { $("bars").innerHTML = '<div class="empty">Waiting for A0 and the other arms to run this cell in the same round…</div>'; return; }
+  const lo = Math.min(0, ...all), hi = Math.max(0, ...all), span = hi - lo || 1, x = (v) => ((v - lo) / span) * 100;
+  $("bars").innerHTML = run.arms.filter((a) => a !== "A0").map((arm) => {
+    const v = d[arm] || [], p = PROTO[arm] || "HTTP";
+    if (!v.length) return `<div class="bar-row"><span class="tag t-${p}">${arm}</span><div class="bar-track"></div><span class="val">–</span><span></span></div>`;
+    const m = v.reduce((a, b) => a + b, 0) / v.length, left = Math.min(x(0), x(m)), width = Math.max(Math.abs(x(m) - x(0)), 0.6);
+    return `<div class="bar-row" style="color:${COLOR[p]}"><span class="tag t-${p}">${arm}</span>
+      <div class="bar-track"><div class="zero" style="left:${x(0)}%"></div><div class="bar" style="left:${left}%;width:${width}%;background:${COLOR[p]}"></div></div>
+      <span class="val">${m >= 0 ? "+" : ""}${m.toFixed(2)} ms</span>${dots(v)}</div>`;
+  }).join("");
+}
+
+function addEntry(entry) {
+  entries.push(entry); entry.i = entries.length - 1;
+  if ($("follow").checked) { render(entry); select(entry.i); } else { pending.push(entry); showPending(); }
+}
+
+function showPending() {
+  const b = $("pending"); b.style.display = pending.length ? "block" : "none";
+  b.textContent = `${pending.length} new call${pending.length === 1 ? "" : "s"}: show`;
+}
+
+function render(entry) {
+  const e = entry.e, el = document.createElement("div"), p = PROTO[e.arm] || "HTTP";
+  el.className = "call" + (entry.kind === "error" || e.error ? " err" : ""); el.dataset.i = entry.i; el.tabIndex = 0;
+  if (entry.kind === "sample") {
+    el.innerHTML = `<span class="tag t-${p}">${e.arm}</span><span class="tool">${esc(e.tool)}</span><span class="ms">${e.error ? "✖ " + esc(e.error) : e.ms.toFixed(1) + " ms"}</span>
+      <span class="meta">${p} · ${e.payload} · c=${e.concurrency} · block ${e.block + 1} · untimed sample</span>`;
+  } else {
+    el.innerHTML = `<span class="tag t-${p}">${esc(e.arm || "run")}</span><span class="tool">timed calls failed</span><span class="ms">✖</span>
+      <span class="meta">${esc(entry.text)}${e.payload ? ` · ${e.payload} · c=${e.concurrency} · block ${e.block + 1}` : ""}</span>`;
+  }
+  el.onclick = () => { $("follow").checked = false; select(entry.i); };
+  el.onkeydown = (k) => { if (k.key === "Enter") el.onclick(); };
+  $("calls").prepend(el);
+}
+
+$("pending").onclick = () => { pending.forEach(render); pending = []; showPending(); };
+$("follow").onchange = () => { if ($("follow").checked) $("pending").onclick(); };
+
+function pretty(body) {
+  const t = (body || "").trim();
+  if (!t) return "(empty)";
+  try { return JSON.stringify(JSON.parse(t), null, 2); } catch { /* not one JSON document */ }
+  return t.split(/\n\n/).map((frame) => frame.replace(/^data: (.*)$/m, (m, j) => { try { return "data: " + JSON.stringify(JSON.parse(j), null, 2); } catch { return m; } })).join("\n\n");
+}
+
+function headers(list) { return (list || []).map(([k, v]) => `${k}: ${v}`).join("\n"); }
+
+async function select(i) {
+  document.querySelectorAll(".call").forEach((el) => el.classList.toggle("sel", Number(el.dataset.i) === i));
+  const entry = entries[i], e = entry.e;
+  if (entry.kind !== "sample") { $("detail").innerHTML = `<div class="kv"><b>${esc(entry.text)}</b></div><pre>${esc(JSON.stringify(e, null, 2))}</pre>`; return; }
+  const head = `<div class="kv"><b>${e.arm}</b> · ${PROTO[e.arm] || ""} · <b>${esc(e.tool)}</b> ${esc(JSON.stringify(e.args))} · client saw ${e.ms.toFixed(1)} ms${e.error ? ` · <span style="color:var(--bad)">✖ ${esc(e.error)}</span>` : ""}</div>`;
+  $("detail").innerHTML = head + '<div class="empty">Loading hops…</div>';
+  let hops = [];
+  try { hops = await (await fetch(`/api/sample?run=${encodeURIComponent(runId)}&block=${e.block}&arm=${encodeURIComponent(e.arm)}`)).json(); } catch { /* shown below */ }
+  if (selectedIndex() !== i) return;
+  if (!hops.length) { $("detail").innerHTML = head + '<div class="empty">No captured hops for this call (capture off, or the call failed before reaching a lab server).</div>'; return; }
+  $("detail").innerHTML = head + hops.map((h, k) => {
+    const from = k === 0 ? "client" : ROLE[hops[k - 1].role] || hops[k - 1].role;
+    const conn = h.new_connection ? '<span class="conn-new">new connection</span>' : '<span class="conn-reused">reused connection</span>';
+    return `<div class="hop"><h3>hop ${k + 1}: ${esc(from)} → ${esc(ROLE[h.role] || h.role)} <span class="kv">${conn} · ${h.scheme} · server ${h.server_ms.toFixed(1)} ms</span></h3>
+      <div class="dir">→ ${esc(h.method)} ${esc(h.path)}${h.query ? "?" + esc(h.query) : ""} · ${h.request.bytes} B</div><pre>${esc(headers(h.request.headers))}\n\n${esc(pretty(h.request.body))}</pre>
+      <div class="dir">← ${h.response.status} · ${h.response.bytes} B${h.response.truncated ? " · body shortened" : ""}</div><pre>${esc(headers(h.response.headers))}\n\n${esc(pretty(h.response.body))}</pre></div>`;
+  }).join("");
+}
+
+function selectedIndex() { const el = document.querySelector(".call.sel"); return el ? Number(el.dataset.i) : -1; }
+
+async function refreshRuns() {
+  let runs = [];
+  try { runs = await (await fetch("/api/runs")).json(); } catch { return; }
+  const picker = $("picker"), current = picker.value; picker.innerHTML = "";
+  for (const r of runs) {
+    const o = new Option(`${r.id} · ${r.status}${r.blocks_total ? ` · ${r.blocks_done}/${r.blocks_total}` : ""}`, r.id);
+    o.disabled = r.status === "no live log"; picker.add(o);
+  }
+  if (current) picker.value = current;
+  if (linked.run && !runId && runs.some((r) => r.id === linked.run)) { picker.value = linked.run; reset(linked.run); return; }
+  const newest = runs.find((r) => r.status !== "no live log");
+  if (followRuns && newest && newest.id !== runId && (newest.status === "live" || !runId)) { picker.value = newest.id; reset(newest.id); }
+}
+$("picker").onchange = () => { followRuns = false; reset($("picker").value); };
+$("cell").onchange = bars;
+refreshRuns(); setInterval(refreshRuns, 5000);
+</script>
+</body>
+</html>
