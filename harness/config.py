@@ -27,6 +27,7 @@ class BenchConfig:
     footprint_repeats: int = 3
     footprint_calls: int = 200
     tls: bool = False  # every lab server serves HTTPS (harness/tls.py)
+    capture: bool = True  # one untimed probe call per block, recorded at every lab-owned hop
     tool_latency_ms: float = 0.0  # time the backend spends in each tool call, as a slow real API would
     tool_jitter_ms: float = 0.0  # uniform ± around tool_latency_ms
 

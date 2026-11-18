@@ -28,6 +28,12 @@ import httpx
 
 from arms.base import Endpoints
 from harness import tls as lab_tls
+from harness.serving import CAPTURE_DIR_ENV, CAPTURE_ROLE_ENV
+
+# Lab servers that run through harness.serving.serve (latency proxies are not among them).
+SERVER_ROLES = frozenset(
+    {"backend", "mcp_http", "gateway", "sidecar", "mcp_http_json", "mcp_http_hl", "mcp_http_legacy"}
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NetemImpl = Literal["builtin", "toxiproxy"]
@@ -69,8 +75,10 @@ class Lab(AbstractContextManager["Lab"]):
     json_mcp: bool = False  # also start an MCP HTTP server with json_response=True (sensitivity arm A4j)
     hl_mcp: bool = False  # also start an MCP HTTP server built on MCPServer (sensitivity arm A4h)
     tls: bool = False  # every lab server serves HTTPS with a per-run test CA (harness/tls.py)
+    capture: bool = False  # lab servers record armed probe calls into <work_dir>/capture/ (harness/capture.py)
     legacy_mcp: bool = False  # also start a stateful MCP HTTP server for handshake-era clients (sensitivity arm A4l)
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
+    server_urls: dict[str, str] = field(default_factory=dict)  # role -> direct URL, never through a proxy
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
     netem_impl: str = field(init=False, default="none")
@@ -84,8 +92,13 @@ class Lab(AbstractContextManager["Lab"]):
         logs = self.work_dir / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         out = (logs / f"{role}.log").open("ab")
+        env = os.environ.copy()
+        if role in SERVER_ROLES:
+            self.server_urls[role] = f"{self.scheme}://127.0.0.1:{port}"
+            if self.capture:
+                env.update({CAPTURE_DIR_ENV: str(self.work_dir / "capture"), CAPTURE_ROLE_ENV: role})
         self.procs[role] = subprocess.Popen(
-            [sys.executable, *args], cwd=REPO_ROOT, stdout=out, stderr=subprocess.STDOUT, env=os.environ.copy()
+            [sys.executable, *args], cwd=REPO_ROOT, stdout=out, stderr=subprocess.STDOUT, env=env
         )
         wait_for_port(port)
 

@@ -38,4 +38,7 @@ From 2026-11-17, one VM (machine id `1a778dc17718`), 10 rounds each:
 - HTTPS (`--tls`, TLS 1.3) at commit `0f12e2d` (arms A0, A1, A1p, A3, A4, A5, A6): local and
   netem-remote; and netem-remote with a 20 ms ± 5 ms tool behind the API (`--tool-latency-ms 20`,
   arms A0, A1, A1p, A4, A5, A6).
+- Capture overhead check at commit `aad6055` (dashboard branch; arms A0, A1, A1p, A3, A4, A4j, A5, A6,
+  `local`): one run with capture, one with `--no-capture`. The first carries a `live.jsonl`; its
+  capture files are not committed.
 

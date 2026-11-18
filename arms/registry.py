@@ -25,6 +25,20 @@ ARMS: dict[str, Callable[[Endpoints], Arm]] = {
 #   A4l: what does the previous protocol era (2025-11-25, stateful) cost?     (--arms A0,A4,A4l)
 SENSITIVITY_ARMS: dict[str, Callable[[Endpoints], Arm]] = {"A1p": a1p, "A4j": a4j, "A4h": a4h, "A4l": a4l}
 PLANNED_ARMS: dict[str, str] = {"A2": "UTCP over CLI call templates", "A7": "Code Mode"}
+# The lab servers each arm's call passes through, outermost hop first (harness.lab role names).
+# A3's stdio hop has no HTTP and is not captured; its backend hop is.
+ARM_PATHS: dict[str, tuple[str, ...]] = {
+    "A0": ("backend",),
+    "A1": ("backend",),
+    "A1p": ("backend",),
+    "A3": ("backend",),
+    "A4": ("mcp_http", "backend"),
+    "A4j": ("mcp_http_json", "backend"),
+    "A4h": ("mcp_http_hl", "backend"),
+    "A4l": ("mcp_http_legacy", "backend"),
+    "A5": ("gateway", "mcp_http", "backend"),
+    "A6": ("sidecar", "backend"),
+}
 GOVERNANCE_PAIRS: tuple[tuple[str, str], ...] = (("A1", "A6"), ("A4", "A5"))
 
 
