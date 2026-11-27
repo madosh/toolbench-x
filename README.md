@@ -6,6 +6,37 @@ A reproducible lab that exposes **the same tools** over several protocol arms �
 tool-surface token cost, the cost of governance, and (opt-in) tool-selection accuracy, all with
 confidence intervals.
 
+## Key findings (v0.1)
+
+Extra latency per tool call over a plain HTTP call, p50, one call at a time, small payload, Python
+SDKs (`utcp 1.2.0` / `utcp-http 1.1.14`, `mcp 2.3.0`), one GCP e2-standard-4, 10 rounds per run.
+
+1. **On one machine, UTCP's direct-call model holds.** Stock UTCP cannot be told apart from plain
+   HTTP (+0.00 ms); MCP adds 2.5 ms (stdio) to 4.4 ms (Streamable HTTP).
+   [Results so far](#results-so-far)
+2. **Across a network the picture flips.** With the tools 20 ms away, stock UTCP adds **+21.7 ms**
+   per call, one extra round trip; over HTTPS **+47 ms**, two (TCP, then TLS). MCP over HTTP stays
+   at about +5 ms in every setting. [HTTPS](#sensitivity-https-and-a-tool-that-takes-20-ms)
+3. **In the most production-like setting measured** (HTTPS, 20 ms network, a tool that takes
+   about 20 ms) stock UTCP **doubles** the time of a tool call (+102%); MCP adds 12%, MCP behind a
+   policy gateway 18%.
+4. **It is the plugin, not the protocol.** The Python `utcp-http` plugin opens a new HTTP session,
+   so a new connection, for every call. The same client with one pooled session is as fast as
+   plain HTTP everywhere (−0.4 to −0.7 ms). A fix is offered upstream.
+   [The plugin or the protocol?](#sensitivity-is-utcps-network-cost-the-protocol-or-the-plugin)
+5. **Which MCP matters.** MCP's flat network cost holds for revision 2026-07-28. On the previous
+   era (2025-11-25) the same SDK's client opens a connection per call too: +26 ms with the server
+   20 ms away. Servers written with the high-level `MCPServer` cost the same for small results,
+   about 10 ms more per call at 100 KB, and put 20% more tokens in the model's tool list.
+   [Previous era](#sensitivity-the-previous-mcp-protocol-era-a4l),
+   [`MCPServer`](#sensitivity-the-high-level-mcpserver-api-a4h)
+6. **Governance costs about the same on both.** A policy and audit hop adds about 2.3 ms whether
+   it is an MCP gateway or a UTCP sidecar. [Results so far](#results-so-far)
+
+Every number comes with its interval, raw data and report in [`results/`](results/README.md), and
+can be reproduced with one command per profile. Runs can be watched live
+([dashboard](#watching-a-run-live)).
+
 ## What this is, and what it is not
 
 - **It is** a reference benchmark: deltas on stated hardware, for a stated workload, at pinned
