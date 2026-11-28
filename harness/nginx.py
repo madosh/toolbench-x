@@ -33,10 +33,13 @@ def _upstream_ssl(url: str, tls: TlsFiles | None) -> str:
     if tls is None:
         return ""
     host, _ = _host_port(url)
+    # nginx checks the upstream certificate by name, not by IP address; the lab certificate
+    # names loopback "localhost", so verify that name when the upstream is on loopback.
+    name = "localhost" if host == "127.0.0.1" else host
     return (
         f"            proxy_ssl_trusted_certificate {tls.ca_cert.as_posix()};\n"
         "            proxy_ssl_verify on;\n"
-        f"            proxy_ssl_name {host};\n"
+        f"            proxy_ssl_name {name};\n"
         "            proxy_ssl_session_reuse on;\n"
     )
 

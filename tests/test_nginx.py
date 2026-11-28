@@ -44,6 +44,7 @@ def test_config_with_tls_serves_tls13_and_verifies_its_upstreams() -> None:
     assert "ssl_certificate /t/server.pem;" in conf
     assert conf.count("proxy_ssl_verify on;") == 2
     assert conf.count("proxy_ssl_trusted_certificate /t/ca.pem;") == 2
+    assert conf.count("proxy_ssl_name localhost;") == 2  # nginx verifies names, not IP addresses
     assert "proxy_pass https://tbx_backend;" in conf
 
 
