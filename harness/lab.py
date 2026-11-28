@@ -264,7 +264,7 @@ class Lab(AbstractContextManager["Lab"]):
         nginx_url = ""
         if self.nginx:
             nport = free_port()
-            prefix = self.work_dir / "nginx"
+            prefix = (self.work_dir / "nginx").resolve()  # nginx resolves relative paths against its prefix
             prefix.mkdir(parents=True, exist_ok=True)
             conf = prefix / "nginx.conf"
             # nginx sits next to the tools, like the gateway: it reaches A4's MCP server directly

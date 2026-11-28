@@ -60,6 +60,13 @@ def test_nginx_arms_need_an_nginx_lab(name: str) -> None:
 
 
 @needs_nginx
+def test_nginx_starts_from_a_relative_work_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # the bench's results path is usually relative
+    with Lab(Path("results") / "run", nginx=True) as lab:
+        assert httpx.get(lab.endpoints.nginx_url + "/utcp").status_code == 200
+
+
+@needs_nginx
 @pytest.mark.parametrize("tls", [False, True])
 async def test_nginx_arms_pass_conformance_and_the_manual_points_at_nginx(tmp_path: Path, tls: bool) -> None:
     with Lab(tmp_path, size=10, nginx=True, tls=tls) as lab:

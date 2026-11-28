@@ -108,6 +108,8 @@ def command(conf: Path, prefix: Path) -> list[str]:
     exe = binary()
     if exe is None:
         raise RuntimeError("arms A1n/A4n need nginx on PATH (e.g. `sudo apt install nginx`)")
+    if not (conf.is_absolute() and prefix.is_absolute()):
+        raise ValueError("nginx resolves relative paths against its prefix; pass absolute paths")
     for sub in ("body", "proxy", "fastcgi", "uwsgi", "scgi"):
         (prefix / "tmp" / sub).mkdir(parents=True, exist_ok=True)
     return [
