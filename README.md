@@ -485,26 +485,27 @@ A1n and A4n put an nginx reverse proxy, configured as gateways usually are, in f
 
 | Arm | tools 7.6 ms away (`europe-west4`) | same, 20 ms tool | tools 106 ms away (`us-east1`) | same, 20 ms tool |
 |---|---|---|---|---|
-| A1, UTCP (stock) | **+17.58 ms** [+17.43, +17.73] (+177%) | **+17.72 ms** [+17.62, +17.81] (+58%) | **+201.48 ms** [+200.92, +202.04] (+197%) | FAR2_A1 |
-| A1n, UTCP through nginx | **+17.81 ms** [+17.67, +17.95] (+179%) | **+18.00 ms** [+17.93, +18.07] (+59%) | **+201.93 ms** [+201.46, +202.39] (+198%) | FAR2_A1N |
-| A6, UTCP + policy sidecar | +20.33 ms [+20.16, +20.50] (+205%) | +20.62 ms [+20.49, +20.74] (+67%) | +204.49 ms [+204.03, +204.94] (+200%) | FAR2_A6 |
-| A1p, UTCP, pooled session | −0.62 ms [−0.74, −0.50] (−6%) | −0.63 ms [−0.68, −0.57] (−2%) | −0.56 ms [−0.78, −0.33] (−1%) | FAR2_A1P |
-| A3, MCP stdio | +2.72 ms [+2.56, +2.89] (+27%) | +2.83 ms [+2.74, +2.91] (+9%) | +3.34 ms [+3.00, +3.69] (+3%) | FAR2_A3 |
-| A4, MCP Streamable HTTP | +5.04 ms [+4.96, +5.12] (+51%) | +5.26 ms [+5.18, +5.34] (+17%) | +5.00 ms [+4.74, +5.26] (+5%) | FAR2_A4 |
-| A4n, MCP through nginx | +5.28 ms [+5.12, +5.45] (+53%) | +5.58 ms [+5.53, +5.64] (+18%) | +5.43 ms [+5.18, +5.68] (+5%) | FAR2_A4N |
-| A5, MCP + policy gateway | +7.90 ms [+7.81, +7.99] (+80%) | +8.22 ms [+8.13, +8.30] (+27%) | +8.13 ms [+7.84, +8.43] (+8%) | FAR2_A5 |
-| A0's own p50 | 9.9 ms | 30.6 ms | 102.1 ms | FAR2_A0 |
+| A1, UTCP (stock) | **+17.58 ms** [+17.43, +17.73] (+177%) | **+17.72 ms** [+17.62, +17.81] (+58%) | **+201.48 ms** [+200.92, +202.04] (+197%) | **+200.38 ms** [+198.04, +202.71] (+164%) |
+| A1n, UTCP through nginx | **+17.81 ms** [+17.67, +17.95] (+179%) | **+18.00 ms** [+17.93, +18.07] (+59%) | **+201.93 ms** [+201.46, +202.39] (+198%) | **+200.27 ms** [+198.41, +202.13] (+164%) |
+| A6, UTCP + policy sidecar | +20.33 ms [+20.16, +20.50] (+205%) | +20.62 ms [+20.49, +20.74] (+67%) | +204.49 ms [+204.03, +204.94] (+200%) | +202.92 ms [+201.28, +204.55] (+166%) |
+| A1p, UTCP, pooled session | −0.62 ms [−0.74, −0.50] (−6%) | −0.63 ms [−0.68, −0.57] (−2%) | −0.56 ms [−0.78, −0.33] (−1%) | −0.71 ms [−1.01, −0.41] (−1%) |
+| A3, MCP stdio | +2.72 ms [+2.56, +2.89] (+27%) | +2.83 ms [+2.74, +2.91] (+9%) | +3.34 ms [+3.00, +3.69] (+3%) | +2.48 ms [+0.52, +4.43] (+2%) |
+| A4, MCP Streamable HTTP | +5.04 ms [+4.96, +5.12] (+51%) | +5.26 ms [+5.18, +5.34] (+17%) | +5.00 ms [+4.74, +5.26] (+5%) | +5.42 ms [+5.14, +5.69] (+4%) |
+| A4n, MCP through nginx | +5.28 ms [+5.12, +5.45] (+53%) | +5.58 ms [+5.53, +5.64] (+18%) | +5.43 ms [+5.18, +5.68] (+5%) | +4.88 ms [+3.03, +6.74] (+4%) |
+| A5, MCP + policy gateway | +7.90 ms [+7.81, +7.99] (+80%) | +8.22 ms [+8.13, +8.30] (+27%) | +8.13 ms [+7.84, +8.43] (+8%) | +7.83 ms [+6.08, +9.57] (+6%) |
+| A0's own p50 | 9.9 ms | 30.6 ms | 102.1 ms | 122.0 ms |
 
 - **The simulated results hold on a real network.** Stock UTCP pays two extra round trips per
   call over HTTPS (TCP, then TLS) plus the handshake's CPU; MCP over HTTP stays at about 5 ms;
   pooled UTCP stays at plain-HTTP cost.
 - **A gateway in front of the tools does not hide UTCP's cost.** nginx reuses its own connections
   to the backend, but the client still opens a new connection to nginx for every call, and that
-  is the hop that crosses the network. nginx adds about 0.2 to 0.3 ms to either protocol.
+  is the hop that crosses the network. nginx itself costs either protocol less than half a millisecond.
 
 Reports: [7.6 ms](results/sensitivity/20261128T025321Z-local-remote-tools-tls-8a4d9c/REPORT.md),
 [7.6 ms, 20 ms tool](results/sensitivity/20261128T030523Z-local-remote-tools-tls-tool20ms-8a4d9c/REPORT.md),
-FAR_REPORT_LINKS.
+[106 ms](results/sensitivity/20261128T025332Z-local-remote-tools-tls-7d6159/REPORT.md),
+[106 ms, 20 ms tool](results/sensitivity/20261128T042036Z-local-remote-tools-tls-tool20ms-7d6159/REPORT.md).
 
 ### Sensitivity: would Toxiproxy have shown the UTCP penalty?
 
