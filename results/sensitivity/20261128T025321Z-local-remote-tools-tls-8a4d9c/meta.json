@@ -1,0 +1,583 @@
+{
+  "run_id": "20261128T025321Z-local-remote-tools-tls-8a4d9c",
+  "config": {
+    "profile": "local",
+    "arms": [
+      "A0",
+      "A1",
+      "A1p",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A1n",
+      "A4n"
+    ],
+    "payloads": [
+      "small"
+    ],
+    "concurrency": [
+      1
+    ],
+    "measured_per_cell": 2000,
+    "rounds": 10,
+    "warmup": 50,
+    "seed": 20261107,
+    "catalogue_size": 10,
+    "token_sizes": [
+      10,
+      40
+    ],
+    "footprint_repeats": 3,
+    "footprint_calls": 200,
+    "tls": true,
+    "capture": false,
+    "tool_latency_ms": 0.0,
+    "tool_jitter_ms": 0.0,
+    "remote_tools": "ts.json"
+  },
+  "environment": {
+    "python": "3.12.3",
+    "python_impl": "CPython",
+    "os": "Linux-7.0.0-1018-gcp-x86_64-with-glibc2.39",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "cores_logical": 4,
+    "cores_physical": 2,
+    "ram_bytes": 16762093568,
+    "packages": {
+      "mcp": "2.3.0",
+      "mcp-types": "2.3.0",
+      "utcp": "1.2.0",
+      "utcp-http": "1.1.14",
+      "httpx": "0.28.1",
+      "httpx2": "2.16.0",
+      "aiohttp": "3.14.5",
+      "fastapi": "0.162.0",
+      "starlette": "1.9.0",
+      "uvicorn": "0.54.0",
+      "pydantic": "2.14.1",
+      "anyio": "4.15.1",
+      "hdrhistogram": "0.10.8",
+      "numpy": "2.5.4",
+      "pyarrow": "26.0.0",
+      "tiktoken": "0.14.0",
+      "matplotlib": "3.11.2",
+      "psutil": "7.2.2"
+    },
+    "git_commit": "09b86744433366ce5558da1a0e117921fa60a749",
+    "host_hash": "8a4d9c",
+    "machine_hash": "da8071e5df33",
+    "boot_time_utc": "2026-11-28T02:23:15Z"
+  },
+  "workload": [
+    [
+      "search_articles",
+      {
+        "query": "vpn drops on hotel wifi",
+        "limit": 3
+      }
+    ],
+    [
+      "get_device_status",
+      {
+        "device_id": "DEV-40721"
+      }
+    ],
+    [
+      "get_license",
+      {
+        "license_key": "LIC-9QX2-7KDM"
+      }
+    ]
+  ],
+  "remote_tools": {
+    "version": 1,
+    "public_host": "10.164.0.2",
+    "scheme": "https",
+    "size": 10,
+    "servers": {
+      "backend": "https://10.164.0.2:33251",
+      "mcp_http": "https://10.164.0.2:33397",
+      "gateway": "https://10.164.0.2:33279",
+      "sidecar": "https://10.164.0.2:53267",
+      "mcp_http_json": "https://10.164.0.2:44331",
+      "mcp_http_hl": "https://10.164.0.2:46137",
+      "mcp_http_legacy": "https://10.164.0.2:58137",
+      "nginx": "https://10.164.0.2:36813"
+    }
+  },
+  "netem_impl": "remote",
+  "netem": null,
+  "block_order": [
+    [
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ],
+    [
+      {
+        "arm": "A1n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A3",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A5",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A0",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A6",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1p",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A4n",
+        "payload": "small",
+        "concurrency": 1
+      },
+      {
+        "arm": "A1",
+        "payload": "small",
+        "concurrency": 1
+      }
+    ]
+  ]
+}

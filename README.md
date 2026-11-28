@@ -1,15 +1,20 @@
 # toolbench-x
 
+[![ci](https://github.com/madosh/toolbench-x/actions/workflows/ci.yml/badge.svg)](https://github.com/madosh/toolbench-x/actions/workflows/ci.yml)
+[![licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+
 A reproducible lab that exposes **the same tools** over several protocol arms — plain HTTP,
 **UTCP** (Universal Tool Calling Protocol) and **MCP** (Model Context Protocol, revision
 2026-07-28) — drives them with identical workloads, and reports transport overhead,
 tool-surface token cost, the cost of governance, and (opt-in) tool-selection accuracy, all with
 confidence intervals.
 
-## Key findings (v0.1)
+![The test environment: each protocol's client takes its own path to the same tool API, across a simulated or real network](assets/test-environment.png)
+
+## Key findings
 
 Extra latency per tool call over a plain HTTP call, p50, one call at a time, small payload, Python
-SDKs (`utcp 1.2.0` / `utcp-http 1.1.14`, `mcp 2.3.0`), one GCP e2-standard-4, 10 rounds per run.
+SDKs (`utcp 1.2.0` / `utcp-http 1.1.14`, `mcp 2.3.0`), GCP e2-standard-4 VMs, 10 rounds per run.
 
 1. **On one machine, UTCP's direct-call model holds.** Stock UTCP cannot be told apart from plain
    HTTP (+0.00 ms); MCP adds 2.5 ms (stdio) to 4.4 ms (Streamable HTTP).
@@ -20,17 +25,23 @@ SDKs (`utcp 1.2.0` / `utcp-http 1.1.14`, `mcp 2.3.0`), one GCP e2-standard-4, 10
 3. **In the most production-like setting measured** (HTTPS, 20 ms network, a tool that takes
    about 20 ms) stock UTCP **doubles** the time of a tool call (+102%); MCP adds 12%, MCP behind a
    policy gateway 18%.
-4. **It is the plugin, not the protocol.** The Python `utcp-http` plugin opens a new HTTP session,
+4. **A real network agrees, and a gateway in front of the tools does not help.** With the tool side
+   on a second VM in another region (HTTPS), stock UTCP adds **+17.6 ms** per call with the tools
+   7.6 ms away (+177% of a plain call) and **+201 ms** with them 106 ms away (+197%): two round trips
+   per call. MCP adds about 5 ms at both distances. An nginx gateway changes neither: the client
+   still opens a new connection to it for every call.
+   [Real network](#across-a-real-network-with-and-without-an-nginx-gateway)
+5. **It is the plugin, not the protocol.** The Python `utcp-http` plugin opens a new HTTP session,
    so a new connection, for every call. The same client with one pooled session is as fast as
-   plain HTTP everywhere (−0.4 to −0.7 ms). A fix is offered upstream.
+   plain HTTP in every setting measured (−0.4 to −0.7 ms). A fix is offered upstream.
    [The plugin or the protocol?](#sensitivity-is-utcps-network-cost-the-protocol-or-the-plugin)
-5. **Which MCP matters.** MCP's flat network cost holds for revision 2026-07-28. On the previous
+6. **Which MCP matters.** MCP's flat network cost holds for revision 2026-07-28. On the previous
    era (2025-11-25) the same SDK's client opens a connection per call too: +26 ms with the server
    20 ms away. Servers written with the high-level `MCPServer` cost the same for small results,
    about 10 ms more per call at 100 KB, and put 20% more tokens in the model's tool list.
    [Previous era](#sensitivity-the-previous-mcp-protocol-era-a4l),
    [`MCPServer`](#sensitivity-the-high-level-mcpserver-api-a4h)
-6. **Governance costs about the same on both.** A policy and audit hop adds about 2.3 ms whether
+7. **Governance costs about the same on both.** A policy and audit hop adds about 2.3 ms whether
    it is an MCP gateway or a UTCP sidecar. [Results so far](#results-so-far)
 
 Every number comes with its interval, raw data and report in [`results/`](results/README.md), and
@@ -42,13 +53,15 @@ can be reproduced with one command per profile. Runs can be watched live
 - **It is** a reference benchmark: deltas on stated hardware, for a stated workload, at pinned
   library versions, with every raw measurement committed next to the report generated from it.
 - **It is not** a verdict on which protocol is "better". A protocol is more than its per-call
-  overhead, and this lab measures one machine, one fake backend and the Python SDKs only. MCP is
+  overhead, and this lab measures one machine (or two, across a real network), one fake backend
+  and the Python SDKs only. MCP is
   measured on its current revision, 2026-07-28; the previous era is a sensitivity arm (A4l).
 
 What the numbers **can** support: overhead deltas over a raw HTTP call on the stated machine;
 the token cost of each tool surface; accuracy differences with CIs on the stated golden set; the
 cost of adding policy + audit to each protocol. What they **cannot** support: "X% faster in
-production", anything about scale beyond one machine, or accuracy on tasks unlike the golden set.
+production", anything about scale beyond one client machine, or accuracy on tasks unlike the
+golden set.
 
 ## Research questions (v0.1)
 
@@ -101,6 +114,7 @@ flowchart LR
 | A4j | A4 with the MCP server set to `json_response=True` | sensitivity only |
 | A4h | A4 with the MCP server written with the SDK's high-level `MCPServer` | sensitivity only |
 | A4l | A4 on the previous protocol era (2025-11-25): `initialize` handshake, stateful session, SSE | sensitivity only |
+| A1n, A4n | A1 and A4 through an nginx reverse proxy (keep-alive upstreams), as most APIs are deployed | sensitivity only |
 | A2, A7 | UTCP over CLI; Code Mode | planned v0.2 |
 
 [ARMS.md](ARMS.md) gives the exact configuration of each arm. It is written so UTCP and MCP
@@ -313,6 +327,12 @@ round-to-round interval, and it points both ways (capture-on lower in 15, higher
 2. Run `make bench PROFILE=local`, then `PROFILE=netem` and `PROFILE=netem-remote`. To include
    the sensitivity arms in the same interleaved run, add them explicitly:
    `uv run python -m harness.bench --profile netem --arms A0,A1,A1p,A3,A4,A4j,A4h,A4l,A5,A6`.
+   For a real network, use two VMs in different regions (same VPC, internal addresses, `nginx`
+   installed on both for A1n/A4n). On the tool VM:
+   `uv run python -m harness.toolside --public-host <its internal IP> --manifest toolside.json --tls`.
+   Copy `toolside.json` to the agent VM and run
+   `uv run python -m harness.bench --profile local --remote-tools toolside.json --tls --arms A0,A1,A1p,A3,A4,A5,A6,A1n,A4n --payloads small --concurrency 1`.
+   Use `--tls`: `utcp-http` refuses plain HTTP to anything but loopback.
 3. Read the **HTTP client floors** table before attributing any delta to a protocol: arms differ
    in HTTP library as shipped (utcp-http uses aiohttp with a new session per call, the MCP SDK
    uses httpx2, A0 uses httpx).
@@ -451,6 +471,41 @@ column's percentages are the extra time as a share of A0's whole call.
 Reports: [local, HTTPS](results/sensitivity/20261117T231335Z-local-tls-b56aa9/REPORT.md), [netem-remote, HTTPS](results/sensitivity/20261117T233550Z-netem-remote-tls-b56aa9/REPORT.md),
 [netem-remote, HTTPS, 20 ms tool](results/sensitivity/20261118T005700Z-netem-remote-tls-tool20ms-b56aa9/REPORT.md).
 
+### Across a real network, with and without an nginx gateway
+
+Everything above ran on one VM with a simulated network. These runs move the tool side (backend,
+MCP servers, gateway, sidecar, nginx) to a second VM in another region and run the clients on the
+first, so every round trip, handshake and new connection crosses a real network
+([ARMS.md](ARMS.md#across-a-real-network-the-tool-side-on-its-own-machine)). Both VMs are GCP
+`e2-standard-4`; the agent's VM is in `europe-west1` (Belgium). All runs are HTTPS: `utcp-http`
+refuses plain HTTP to anything but loopback, so across a real network UTCP only works over HTTPS.
+A1n and A4n put an nginx reverse proxy, configured as gateways usually are, in front of the tools.
+
+Δp50 over A0, one call at a time, small payload, 10 rounds, 2,000 calls per arm:
+
+| Arm | tools 7.6 ms away (`europe-west4`) | same, 20 ms tool | tools 106 ms away (`us-east1`) | same, 20 ms tool |
+|---|---|---|---|---|
+| A1, UTCP (stock) | **+17.58 ms** [+17.43, +17.73] (+177%) | **+17.72 ms** [+17.62, +17.81] (+58%) | **+201.48 ms** [+200.92, +202.04] (+197%) | FAR2_A1 |
+| A1n, UTCP through nginx | **+17.81 ms** [+17.67, +17.95] (+179%) | **+18.00 ms** [+17.93, +18.07] (+59%) | **+201.93 ms** [+201.46, +202.39] (+198%) | FAR2_A1N |
+| A6, UTCP + policy sidecar | +20.33 ms [+20.16, +20.50] (+205%) | +20.62 ms [+20.49, +20.74] (+67%) | +204.49 ms [+204.03, +204.94] (+200%) | FAR2_A6 |
+| A1p, UTCP, pooled session | −0.62 ms [−0.74, −0.50] (−6%) | −0.63 ms [−0.68, −0.57] (−2%) | −0.56 ms [−0.78, −0.33] (−1%) | FAR2_A1P |
+| A3, MCP stdio | +2.72 ms [+2.56, +2.89] (+27%) | +2.83 ms [+2.74, +2.91] (+9%) | +3.34 ms [+3.00, +3.69] (+3%) | FAR2_A3 |
+| A4, MCP Streamable HTTP | +5.04 ms [+4.96, +5.12] (+51%) | +5.26 ms [+5.18, +5.34] (+17%) | +5.00 ms [+4.74, +5.26] (+5%) | FAR2_A4 |
+| A4n, MCP through nginx | +5.28 ms [+5.12, +5.45] (+53%) | +5.58 ms [+5.53, +5.64] (+18%) | +5.43 ms [+5.18, +5.68] (+5%) | FAR2_A4N |
+| A5, MCP + policy gateway | +7.90 ms [+7.81, +7.99] (+80%) | +8.22 ms [+8.13, +8.30] (+27%) | +8.13 ms [+7.84, +8.43] (+8%) | FAR2_A5 |
+| A0's own p50 | 9.9 ms | 30.6 ms | 102.1 ms | FAR2_A0 |
+
+- **The simulated results hold on a real network.** Stock UTCP pays two extra round trips per
+  call over HTTPS (TCP, then TLS) plus the handshake's CPU; MCP over HTTP stays at about 5 ms;
+  pooled UTCP stays at plain-HTTP cost.
+- **A gateway in front of the tools does not hide UTCP's cost.** nginx reuses its own connections
+  to the backend, but the client still opens a new connection to nginx for every call, and that
+  is the hop that crosses the network. nginx adds about 0.2 to 0.3 ms to either protocol.
+
+Reports: [7.6 ms](results/sensitivity/20261128T025321Z-local-remote-tools-tls-8a4d9c/REPORT.md),
+[7.6 ms, 20 ms tool](results/sensitivity/20261128T030523Z-local-remote-tools-tls-tool20ms-8a4d9c/REPORT.md),
+FAR_REPORT_LINKS.
+
 ### Sensitivity: would Toxiproxy have shown the UTCP penalty?
 
 No. The same arms with `NETEM_IMPL=toxiproxy` (Toxiproxy 2.13.0, 10 ms ± 2 ms each way):
@@ -512,7 +567,8 @@ Contributor rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 backend/   FastAPI fake backend, catalogue, tool generator, payload sizing, faults
 arms/      one module per arm, MCP server, model-facing adapters
 policy/    policy.yaml, decision engine, audit log, gateway (A5), sidecar (A6)
-harness/   lab processes, conformance, runner, stats, RSS, footprint, tokens, netem, calibration
+harness/   lab processes, conformance, runner, stats, RSS, footprint, tokens, netem, calibration,
+           nginx (A1n/A4n), toolside (the tool side on its own machine, for real-network runs)
 llm/       provider interface, golden set, agent loop, scorer, replay
 report/    REPORT.md + SVG charts from parquet
 results/   gitignored except the committed reference and sensitivity runs

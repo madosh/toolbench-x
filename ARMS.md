@@ -178,6 +178,45 @@ Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
 - Denied: HTTP 403 `{"error": "policy_denied", ...}`.
 - Client: identical to A1, pointed at the sidecar's `/utcp`.
 
+## A1n and A4n — UTCP and MCP behind an nginx gateway — **sensitivity arms**
+
+Not part of the default run. Most production APIs and many MCP servers sit behind a reverse
+proxy or API gateway. These two arms ask what that changes. One nginx process (`harness/nginx.py`,
+from the system's `nginx`, not a Python dependency) listens on one port next to the tools:
+
+- `location /mcp` → A4's MCP server; `location /` → the backend (UTCP manual and tool routes).
+- Configured the way a gateway in front of an API usually is: `proxy_http_version 1.1`,
+  `Connection ""` and `keepalive 32` per upstream, so nginx reuses its own upstream connections
+  whatever the client does; `proxy_buffering off` on `/mcp`; `access_log off`; one worker.
+- `proxy_set_header Host $http_host`: the backend writes the client-facing address into the UTCP
+  manual, so UTCP's tool calls come back through nginx, as they would through a real gateway.
+- With `--tls` nginx terminates TLS 1.3 with the run's test certificate and speaks verified HTTPS
+  to its upstreams.
+- Clients are unchanged: A1n is A1 pointed at nginx's `/utcp`, A4n is A4 pointed at nginx's `/mcp`.
+- Placement follows the profile like the gateway (A5) and sidecar (A6): in `netem-remote` the
+  network sits in front of nginx, which reaches the backend and the MCP server directly.
+- nginx's own hop is not captured by the live dashboard; the hops behind it are.
+
+Run it with `python -m harness.bench --profile netem-remote --arms A0,A1,A1n,A4,A4n`. Tests that start
+nginx are skipped where it is not installed.
+
+## Across a real network: the tool side on its own machine
+
+Every profile above runs on one machine. `harness/toolside.py` moves the tool side (backend,
+MCP servers, gateway, sidecar, nginx) to a second machine, so nothing is simulated:
+
+- On the tool machine, `python -m harness.toolside --public-host <its address> --manifest
+  toolside.json [--tls]` starts every server listening on all interfaces and writes a manifest of
+  their addresses (and, with `--tls`, the run's CA, whose server certificate covers that address).
+- On the agent's machine, `python -m harness.bench --profile local --remote-tools toolside.json
+  [--tls] ...` starts only the clients. A3's stdio server stays on the agent's machine, as it must,
+  and reaches the backend across the network. This is the `netem-remote` placement with a real
+  network in place of the proxy.
+- The MCP SDK checks the `Host` header against an allow-list (DNS-rebinding protection). On
+  loopback it allows loopback hosts; a server reached at another address must allow that address,
+  as any deployed MCP server does, so the lab adds it. The check stays on in both cases.
+- Server memory is not sampled in these runs: the servers are on the other machine.
+
 ## A7 — Code Mode — **planned (v0.2)**
 
 The agent writes one program chaining calls, run once over UTCP tools and once over MCP tools.

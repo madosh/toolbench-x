@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use toolbench-x or its results, please cite it as below."
+title: "toolbench-x: a reproducible UTCP vs MCP benchmark"
+type: software
+authors:
+  - family-names: Elaskare
+    given-names: Mahmoud
+repository-code: "https://github.com/madosh/toolbench-x"
+license: Apache-2.0
+version: 0.2.0
+date-released: 2026-11-29
+keywords:
+  - utcp
+  - mcp
+  - model-context-protocol
+  - tool-calling
+  - benchmark
+  - ai-agents

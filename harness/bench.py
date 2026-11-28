@@ -175,7 +175,9 @@ def run_bench(config: BenchConfig, results_root: Path, provider_tokens: bool = F
 def _run(config: BenchConfig, run_dir: Path, live: LiveLog, provider_tokens: bool) -> None:
     impl = os.environ.get("NETEM_IMPL", "builtin")
     netem = NetemConfig(impl=impl, at=config.netem_at) if config.netem else None  # type: ignore[arg-type]
-    meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(config), "environment": environment()}
+    # The manifest's file name only: its full path would put the local user's home directory in the results.
+    recorded = replace(config, remote_tools=Path(config.remote_tools).name if config.remote_tools else "")
+    meta: dict[str, Any] = {"run_id": run_dir.name, "config": asdict(recorded), "environment": environment()}
     meta["workload"] = [list(w) for w in WORKLOAD]
     live.emit(
         {
