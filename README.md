@@ -14,7 +14,7 @@ SDKs (`utcp 1.2.0` / `utcp-http 1.1.14`, `mcp 2.3.0`), one GCP e2-standard-4, 10
 1. **On one machine, UTCP's direct-call model holds.** Stock UTCP cannot be told apart from plain
    HTTP (+0.00 ms); MCP adds 2.5 ms (stdio) to 4.4 ms (Streamable HTTP).
    [Results so far](#results-so-far)
-2. **Across a network the picture flips.** With the tools 20 ms away, stock UTCP adds **+21.7 ms**
+2. **Across a network the picture flips.** With the tools 20 ms away, stock UTCP adds **+21.6 ms**
    per call, one extra round trip; over HTTPS **+47 ms**, two (TCP, then TLS). MCP over HTTP stays
    at about +5 ms in every setting. [HTTPS](#sensitivity-https-and-a-tool-that-takes-20-ms)
 3. **In the most production-like setting measured** (HTTPS, 20 ms network, a tool that takes

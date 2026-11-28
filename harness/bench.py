@@ -127,6 +127,7 @@ def _sensitivity_servers(config: BenchConfig) -> dict[str, bool]:
         "json_mcp": "A4j" in config.arms,
         "hl_mcp": "A4h" in config.arms,
         "legacy_mcp": "A4l" in config.arms,
+        "nginx": "A1n" in config.arms or "A4n" in config.arms,
     }
 
 
@@ -194,6 +195,12 @@ def _run(config: BenchConfig, run_dir: Path, live: LiveLog, provider_tokens: boo
     )
 
     options = {"netem": netem, "tls": config.tls, "capture": config.capture, **_sensitivity_servers(config)}
+    if config.remote_tools:
+        if netem is not None:
+            raise ValueError("--remote-tools crosses a real network; use --profile local")
+        manifest = json.loads(Path(config.remote_tools).read_text())
+        options["remote"] = manifest
+        meta["remote_tools"] = {k: v for k, v in manifest.items() if k != "ca_pem"}
     with Lab(run_dir, size=config.catalogue_size, **options) as lab:  # type: ignore[arg-type]
         if config.tool_latency_ms:
             lab.set_controls(latency_ms=config.tool_latency_ms, jitter_ms=config.tool_jitter_ms)
@@ -239,6 +246,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--tool-latency-ms", type=float, help="time the backend spends in each tool call")
     parser.add_argument("--tool-jitter-ms", type=float, help="uniform jitter around --tool-latency-ms")
     parser.add_argument(
+        "--remote-tools", help="manifest of a tool side on another machine (python -m harness.toolside)"
+    )
+    parser.add_argument(
         "--no-capture", action="store_true", help="no per-block probe capture (live.jsonl is still written)"
     )
     parser.add_argument(
@@ -271,6 +281,8 @@ def config_from_args(argv: list[str] | None = None) -> BenchConfig:
         overrides["tool_jitter_ms"] = a.tool_jitter_ms
     if a.no_capture:
         overrides["capture"] = False
+    if a.remote_tools:
+        overrides["remote_tools"] = a.remote_tools
     return replace(for_profile(profile), **overrides)
 
 

@@ -24,11 +24,39 @@ from harness.tls import server_files
 
 CAPTURE_DIR_ENV = "TBX_CAPTURE_DIR"
 CAPTURE_ROLE_ENV = "TBX_CAPTURE_ROLE"
+# Set by the lab when the tool side runs on its own machine (harness/toolside.py).
+BIND_HOST_ENV = "TBX_BIND_HOST"  # the address servers listen on (default loopback)
+PUBLIC_HOST_ENV = "TBX_PUBLIC_HOST"  # the address clients on the other machine use
 
 SERVER_KEEP_ALIVE_S = 30
 
 
-def serve(app: Any, port: int, host: str = "127.0.0.1") -> None:
+def bind_host() -> str:
+    return os.environ.get(BIND_HOST_ENV, "127.0.0.1")
+
+
+def mcp_transport_security() -> Any:
+    """The MCP SDK's DNS-rebinding check, extended to the public address when there is one.
+
+    On loopback the SDK turns the check on with loopback hosts allowed; a server reached by
+    another address needs that address allowed, as any deployed MCP server does. The check
+    stays on either way, so the per-request work is the same.
+    """
+    public = os.environ.get(PUBLIC_HOST_ENV)
+    if not public:
+        return None  # the SDK's own loopback default
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    hosts = ["127.0.0.1", "localhost", "[::1]", public]
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[f"{h}:*" for h in hosts],
+        allowed_origins=[f"{s}://{h}:*" for h in hosts for s in ("http", "https")],
+    )
+
+
+def serve(app: Any, port: int, host: str | None = None) -> None:
+    host = host or bind_host()
     capture_dir, role = os.environ.get(CAPTURE_DIR_ENV), os.environ.get(CAPTURE_ROLE_ENV)
     if capture_dir and role:
         app = CaptureMiddleware(app, role=role, out_file=Path(capture_dir) / f"{role}.jsonl")

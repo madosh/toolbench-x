@@ -4,9 +4,9 @@ from collections.abc import Callable
 
 from arms.a0_direct import DirectArm
 from arms.base import Arm, Endpoints
-from arms.mcp_arms import a3, a4, a4h, a4j, a4l, a5
+from arms.mcp_arms import a3, a4, a4h, a4j, a4l, a4n, a5
 from arms.quiet import quiet_logging
-from arms.utcp_http import a1, a1p, a6
+from arms.utcp_http import a1, a1n, a1p, a6
 
 quiet_logging()  # after the utcp import, which turns INFO logging on process-wide
 
@@ -23,7 +23,15 @@ ARMS: dict[str, Callable[[Endpoints], Arm]] = {
 #   A4j: what does SSE framing cost A4, compared with json_response=True?     (--arms A0,A4,A4j)
 #   A4h: what does the high-level MCPServer cost over A4's low-level Server?   (--arms A0,A4,A4h)
 #   A4l: what does the previous protocol era (2025-11-25, stateful) cost?     (--arms A0,A4,A4l)
-SENSITIVITY_ARMS: dict[str, Callable[[Endpoints], Arm]] = {"A1p": a1p, "A4j": a4j, "A4h": a4h, "A4l": a4l}
+#   A1n/A4n: what changes with an nginx gateway in front of the tools?         (--arms A0,A1,A1n,A4,A4n)
+SENSITIVITY_ARMS: dict[str, Callable[[Endpoints], Arm]] = {
+    "A1p": a1p,
+    "A4j": a4j,
+    "A4h": a4h,
+    "A4l": a4l,
+    "A1n": a1n,
+    "A4n": a4n,
+}
 PLANNED_ARMS: dict[str, str] = {"A2": "UTCP over CLI call templates", "A7": "Code Mode"}
 # The lab servers each arm's call passes through, outermost hop first (harness.lab role names).
 # A3's stdio hop has no HTTP and is not captured; its backend hop is.
@@ -37,6 +45,9 @@ ARM_PATHS: dict[str, tuple[str, ...]] = {
     "A4h": ("mcp_http_hl", "backend"),
     "A4l": ("mcp_http_legacy", "backend"),
     "A5": ("gateway", "mcp_http", "backend"),
+    # nginx is not a Python server, so its own hop is not captured; the hops behind it are.
+    "A1n": ("backend",),
+    "A4n": ("mcp_http", "backend"),
     "A6": ("sidecar", "backend"),
 }
 GOVERNANCE_PAIRS: tuple[tuple[str, str], ...] = (("A1", "A6"), ("A4", "A5"))

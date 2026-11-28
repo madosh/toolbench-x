@@ -23,6 +23,7 @@ class Endpoints:
     mcp_json_url: str = ""  # A4j (sensitivity): MCP server with json_response=True
     mcp_hl_url: str = ""  # A4h (sensitivity): MCP server built on the high-level MCPServer
     mcp_legacy_url: str = ""  # A4l (sensitivity): stateful MCP server for handshake-era clients
+    nginx_url: str = ""  # A1n/A4n (sensitivity): nginx in front of the backend and A4's MCP server
     catalogue_size: int = 10
     env: dict[str, str] = field(default_factory=dict)  # extra env for child processes (A3)
 

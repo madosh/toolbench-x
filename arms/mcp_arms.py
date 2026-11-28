@@ -116,5 +116,12 @@ def a4l(endpoints: Endpoints) -> McpArm:
     return McpArm("A4l", endpoints.mcp_legacy_url, mode="legacy")
 
 
+def a4n(endpoints: Endpoints) -> McpArm:
+    """A4 through an nginx reverse proxy (sensitivity arm; needs Lab(nginx=True))."""
+    if not endpoints.nginx_url:
+        raise ValueError("A4n needs a lab started with nginx=True")
+    return McpArm("A4n", endpoints.nginx_url.rstrip("/") + "/mcp")
+
+
 def a5(endpoints: Endpoints) -> McpArm:
     return McpArm("A5", endpoints.gateway_url)

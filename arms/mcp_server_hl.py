@@ -109,9 +109,11 @@ def main() -> None:
     parser.add_argument("--size", type=int, default=10)
     args = parser.parse_args()
 
-    from harness.serving import serve
+    from harness.serving import mcp_transport_security, serve
 
-    app = build_server(args.backend, args.size).streamable_http_app(stateless_http=True)
+    app = build_server(args.backend, args.size).streamable_http_app(
+        stateless_http=True, transport_security=mcp_transport_security()
+    )
     serve(app, args.port)
 
 

@@ -30,6 +30,7 @@ class BenchConfig:
     capture: bool = True  # one untimed probe call per block, recorded at every lab-owned hop
     tool_latency_ms: float = 0.0  # time the backend spends in each tool call, as a slow real API would
     tool_jitter_ms: float = 0.0  # uniform ± around tool_latency_ms
+    remote_tools: str = ""  # a tool side on another machine: path to its manifest (harness/toolside.py)
 
     @property
     def measured_per_round(self) -> int:
@@ -38,7 +39,7 @@ class BenchConfig:
     @property
     def label(self) -> str:
         """Profile plus the options that change what is measured; used in the run id."""
-        out = self.profile + ("-tls" if self.tls else "")
+        out = self.profile + ("-remote-tools" if self.remote_tools else "") + ("-tls" if self.tls else "")
         return out + (f"-tool{self.tool_latency_ms:g}ms" if self.tool_latency_ms else "")
 
     @property

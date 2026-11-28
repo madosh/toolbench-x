@@ -11,14 +11,21 @@ import pytest
 from arms.base import Arm
 from arms.registry import ARMS, SENSITIVITY_ARMS
 from harness import conformance
+from harness import nginx as lab_nginx
 from harness.bench import with_arms
 from harness.lab import Lab, NetemConfig
 
-ALL_ARMS = tuple(sorted({*ARMS, *SENSITIVITY_ARMS}, key=lambda a: (a != "A0", a)))
+HAVE_NGINX = lab_nginx.binary() is not None  # A1n/A4n run where nginx is installed (CI, the VM)
+ALL_ARMS = tuple(
+    sorted(
+        {a for a in {*ARMS, *SENSITIVITY_ARMS} if HAVE_NGINX or a not in ("A1n", "A4n")},
+        key=lambda a: (a != "A0", a),
+    )
+)
 
 
 async def test_every_arm_passes_conformance_over_https(tmp_path: Path) -> None:
-    with Lab(tmp_path, size=10, tls=True, json_mcp=True, hl_mcp=True, legacy_mcp=True) as lab:
+    with Lab(tmp_path, size=10, tls=True, json_mcp=True, hl_mcp=True, legacy_mcp=True, nginx=HAVE_NGINX) as lab:
         assert lab.endpoints.backend_url.startswith("https://")
         assert lab.endpoints.mcp_url.startswith("https://")
 

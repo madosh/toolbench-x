@@ -89,5 +89,12 @@ def a1p(endpoints: Endpoints) -> UtcpHttpArm:
     return PooledUtcpHttpArm("A1p", endpoints.backend_url.rstrip("/") + "/utcp")
 
 
+def a1n(endpoints: Endpoints) -> UtcpHttpArm:
+    """A1 through an nginx reverse proxy (sensitivity arm; needs Lab(nginx=True))."""
+    if not endpoints.nginx_url:
+        raise ValueError("A1n needs a lab started with nginx=True")
+    return UtcpHttpArm("A1n", endpoints.nginx_url.rstrip("/") + "/utcp")
+
+
 def a6(endpoints: Endpoints) -> UtcpHttpArm:
     return UtcpHttpArm("A6", endpoints.sidecar_url.rstrip("/") + "/utcp")

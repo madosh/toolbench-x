@@ -79,9 +79,11 @@ def main() -> None:
     if args.stdio:
         anyio.run(_run_stdio, server)
         return
-    from harness.serving import serve
+    from harness.serving import mcp_transport_security, serve
 
-    app = server.streamable_http_app(stateless_http=not args.stateful, json_response=args.json_response)
+    app = server.streamable_http_app(
+        stateless_http=not args.stateful, json_response=args.json_response, transport_security=mcp_transport_security()
+    )
     serve(app, args.port)
 
 

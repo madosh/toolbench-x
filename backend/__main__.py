@@ -8,7 +8,7 @@ from harness.serving import serve
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="toolbench-x fake backend")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", default=None, help="default: TBX_BIND_HOST or 127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--size", type=int, default=10, help="catalogue size")
     args = parser.parse_args()

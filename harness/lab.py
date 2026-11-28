@@ -27,8 +27,9 @@ from typing import Any, Literal
 import httpx
 
 from arms.base import Endpoints
+from harness import nginx as lab_nginx
 from harness import tls as lab_tls
-from harness.serving import CAPTURE_DIR_ENV, CAPTURE_ROLE_ENV
+from harness.serving import BIND_HOST_ENV, CAPTURE_DIR_ENV, CAPTURE_ROLE_ENV, PUBLIC_HOST_ENV
 
 # Lab servers that run through harness.serving.serve (latency proxies are not among them).
 SERVER_ROLES = frozenset(
@@ -77,28 +78,56 @@ class Lab(AbstractContextManager["Lab"]):
     tls: bool = False  # every lab server serves HTTPS with a per-run test CA (harness/tls.py)
     capture: bool = False  # lab servers record armed probe calls into <work_dir>/capture/ (harness/capture.py)
     legacy_mcp: bool = False  # also start a stateful MCP HTTP server for handshake-era clients (sensitivity arm A4l)
+    nginx: bool = False  # also start an nginx reverse proxy in front of the backend and A4's server (A1n, A4n)
+    # The tool side on its own machine (harness/toolside.py). On that machine `public_host` makes every
+    # server listen on all interfaces and accept that address; on the agent's machine `remote` is the
+    # tool side's manifest, and the lab starts no servers of its own.
+    public_host: str | None = None
+    remote: dict[str, Any] | None = None
     procs: dict[str, subprocess.Popen[bytes]] = field(default_factory=dict)
     server_urls: dict[str, str] = field(default_factory=dict)  # role -> direct URL, never through a proxy
     endpoints: Endpoints = field(init=False)
     backend_direct_url: str = field(init=False)
     netem_impl: str = field(init=False, default="none")
     _undo_tls: Any = field(init=False, default=None)
+    _tls_files: lab_tls.TlsFiles | None = field(init=False, default=None)
+    _nginx_direct_url: str = field(init=False, default="")
 
     @property
     def scheme(self) -> str:
         return "https" if self.tls else "http"
 
-    def _spawn(self, role: str, args: list[str], port: int) -> None:
+    def manifest(self) -> dict[str, Any]:
+        """What a lab on the agent's machine needs: each server's address as seen from there."""
+        if not self.public_host:
+            raise ValueError("a manifest needs a lab started with public_host")
+        public = f"://{self.public_host}:"
+        servers = dict(self.server_urls)
+        if self._nginx_direct_url:
+            servers["nginx"] = self._nginx_direct_url
+        return {
+            "version": 1,
+            "public_host": self.public_host,
+            "scheme": self.scheme,
+            "size": self.size,
+            "servers": {role: url.replace("://127.0.0.1:", public) for role, url in servers.items()},
+            "ca_pem": self._tls_files.ca_cert.read_text() if self._tls_files else None,
+        }
+
+    def _spawn(self, role: str, args: list[str], port: int, cmd: list[str] | None = None) -> None:
+        """Start `python <args>` (or `cmd` as given) and wait until it listens on `port`."""
         logs = self.work_dir / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         out = (logs / f"{role}.log").open("ab")
         env = os.environ.copy()
+        if self.public_host:
+            env.update({BIND_HOST_ENV: "0.0.0.0", PUBLIC_HOST_ENV: self.public_host})  # noqa: S104 - the tool side's VM
         if role in SERVER_ROLES:
             self.server_urls[role] = f"{self.scheme}://127.0.0.1:{port}"
             if self.capture:
                 env.update({CAPTURE_DIR_ENV: str(self.work_dir / "capture"), CAPTURE_ROLE_ENV: role})
         self.procs[role] = subprocess.Popen(
-            [sys.executable, *args], cwd=REPO_ROOT, stdout=out, stderr=subprocess.STDOUT, env=env
+            cmd or [sys.executable, *args], cwd=REPO_ROOT, stdout=out, stderr=subprocess.STDOUT, env=env
         )
         wait_for_port(port)
 
@@ -143,9 +172,47 @@ class Lab(AbstractContextManager["Lab"]):
             raise
         return self
 
-    def _start_all(self) -> None:
+    def _start_remote(self, m: dict[str, Any]) -> None:
+        """Use servers another machine runs (harness/toolside.py); start none here."""
+        if self.netem is not None:
+            raise ValueError("a remote tool side is reached across a real network; do not add a simulated one")
+        if (m["scheme"], m["size"]) != (self.scheme, self.size):
+            raise ValueError(
+                f"tool side serves {m['scheme']} with size {m['size']}; this lab wants {self.scheme}, {self.size}"
+            )
         if self.tls:
-            self._undo_tls = lab_tls.enable(lab_tls.make_test_ca(self.work_dir / "tls"))
+            ca = self.work_dir / "tls" / "ca.pem"
+            ca.parent.mkdir(parents=True, exist_ok=True)
+            ca.write_text(m["ca_pem"])
+            self._undo_tls = lab_tls.trust(ca)
+        s: dict[str, str] = m["servers"]
+        self.server_urls = {role: url for role, url in s.items() if role in SERVER_ROLES}
+        self.backend_direct_url = s["backend"]
+        self.netem_impl = "remote"
+
+        def mcp(role: str) -> str:
+            return s[role] + "/mcp" if role in s else ""
+
+        self.endpoints = Endpoints(
+            backend_url=s["backend"],
+            mcp_url=mcp("mcp_http"),
+            gateway_url=mcp("gateway"),
+            sidecar_url=s["sidecar"],
+            mcp_json_url=mcp("mcp_http_json"),
+            mcp_hl_url=mcp("mcp_http_hl"),
+            mcp_legacy_url=mcp("mcp_http_legacy"),
+            nginx_url=s.get("nginx", ""),
+            catalogue_size=self.size,
+        )
+
+    def _start_all(self) -> None:
+        if self.remote is not None:
+            self._start_remote(self.remote)
+            return
+        if self.tls:
+            extra = (self.public_host,) if self.public_host else ()
+            self._tls_files = lab_tls.make_test_ca(self.work_dir / "tls", extra_ips=extra)
+            self._undo_tls = lab_tls.enable(self._tls_files)
         size = str(self.size)
         remote_servers = self.netem is not None and self.netem.at == "client"
         if remote_servers and self.netem is not None and self.netem.impl != "builtin":
@@ -194,6 +261,28 @@ class Lab(AbstractContextManager["Lab"]):
             self._spawn("mcp_http_legacy", ["-m", "arms.mcp_server", *legacy_args], lport)
             mcp_legacy_url = self._client_url("mcp_http_legacy", lport) + "/mcp"
 
+        nginx_url = ""
+        if self.nginx:
+            nport = free_port()
+            prefix = self.work_dir / "nginx"
+            prefix.mkdir(parents=True, exist_ok=True)
+            conf = prefix / "nginx.conf"
+            # nginx sits next to the tools, like the gateway: it reaches A4's MCP server directly
+            # and the backend the same way the lab's other servers do.
+            conf.write_text(
+                lab_nginx.render_config(
+                    listen_port=nport,
+                    listen_host="0.0.0.0" if self.public_host else "127.0.0.1",  # noqa: S104
+                    backend_url=upstream,
+                    mcp_url=f"{self.scheme}://127.0.0.1:{mport}",
+                    prefix=prefix,
+                    tls=self._tls_files,
+                )
+            )
+            self._spawn("nginx", [], nport, cmd=lab_nginx.command(conf, prefix))
+            self._nginx_direct_url = f"{self.scheme}://127.0.0.1:{nport}"
+            nginx_url = self._client_url("nginx", nport)
+
         self.endpoints = Endpoints(
             backend_url=backend_url,
             mcp_url=self._client_url("mcp_http", mport) + "/mcp",
@@ -202,6 +291,7 @@ class Lab(AbstractContextManager["Lab"]):
             mcp_json_url=mcp_json_url,
             mcp_hl_url=mcp_hl_url,
             mcp_legacy_url=mcp_legacy_url,
+            nginx_url=nginx_url,
             catalogue_size=self.size,
         )
 

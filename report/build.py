@@ -27,6 +27,9 @@ PROTOCOL_PAIRS = (
     ("A4j", "A4"),
     ("A4h", "A4"),
     ("A4l", "A4"),
+    ("A1n", "A4n"),
+    ("A1n", "A1"),
+    ("A4n", "A4"),
 )
 GOVERNANCE = (("UTCP + sidecar (A6 − A1)", "A1", "A6"), ("MCP + gateway (A5 − A4)", "A4", "A5"))
 SURFACES = {
@@ -40,6 +43,8 @@ SURFACES = {
     "A4l": "MCP 2025-11-25 (legacy)",
     "A5": "MCP",
     "A6": "UTCP",
+    "A1n": "UTCP (via nginx)",
+    "A4n": "MCP (via nginx)",
 }
 
 

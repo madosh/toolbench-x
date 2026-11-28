@@ -41,8 +41,11 @@ def _name(common_name: str) -> x509.Name:
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
 
 
-def make_test_ca(directory: Path, now: dt.datetime | None = None) -> TlsFiles:
-    """Write a CA certificate and a 127.0.0.1/localhost server certificate signed by it."""
+def make_test_ca(directory: Path, now: dt.datetime | None = None, extra_ips: tuple[str, ...] = ()) -> TlsFiles:
+    """Write a CA certificate and a 127.0.0.1/localhost server certificate signed by it.
+
+    `extra_ips` adds addresses to the certificate, for servers reached from another machine.
+    """
     now = now or dt.datetime.now(dt.UTC)
     directory.mkdir(parents=True, exist_ok=True)
     ca_key = ec.generate_private_key(ec.SECP256R1())
@@ -82,7 +85,13 @@ def make_test_ca(directory: Path, now: dt.datetime | None = None) -> TlsFiles:
         .not_valid_before(now - dt.timedelta(minutes=5))
         .not_valid_after(now + VALIDITY)
         .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1")), x509.DNSName("localhost")]),
+            x509.SubjectAlternativeName(
+                [
+                    x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                    *(x509.IPAddress(ipaddress.ip_address(ip)) for ip in extra_ips),
+                    x509.DNSName("localhost"),
+                ]
+            ),
             critical=False,
         )
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
@@ -111,10 +120,21 @@ def _trust_in_aiohttp(ca_cert: Path) -> None:
 
 def enable(files: TlsFiles) -> Callable[[], None]:
     """Make servers started from now on serve HTTPS and clients trust them. Returns an undo."""
-    updates = {"SSL_CERT_FILE": str(files.ca_cert), CERT_ENV: str(files.server_cert), KEY_ENV: str(files.server_key)}
+    return _set_env(
+        {"SSL_CERT_FILE": str(files.ca_cert), CERT_ENV: str(files.server_cert), KEY_ENV: str(files.server_key)},
+        files.ca_cert,
+    )
+
+
+def trust(ca_cert: Path) -> Callable[[], None]:
+    """Make clients trust servers another machine runs with this CA (no local HTTPS servers)."""
+    return _set_env({"SSL_CERT_FILE": str(ca_cert)}, ca_cert)
+
+
+def _set_env(updates: dict[str, str], ca_cert: Path) -> Callable[[], None]:
     previous = {k: os.environ.get(k) for k in updates}
     os.environ.update(updates)
-    _trust_in_aiohttp(files.ca_cert)
+    _trust_in_aiohttp(ca_cert)
 
     def undo() -> None:
         for k, v in previous.items():
