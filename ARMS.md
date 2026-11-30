@@ -126,7 +126,7 @@ measures that era with the same SDK, `mcp` 2.3.0, so the protocol revision is th
 
 Run it with `python -m harness.bench --profile local --arms A0,A4,A4l`.
 
-## A2 — UTCP over CLI call templates — **planned (v0.2)**
+## A2 — UTCP over CLI call templates — **planned**
 
 Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
 
@@ -163,7 +163,7 @@ Same operations as a local CLI wrapper invoked per call through `utcp-cli`.
 - The tool *name* check needs no body parse thanks to `Mcp-Name`; the argument checks do.
   The 2026-07-28 revision also defines `Mcp-Param-*` headers (opt-in per argument via an
   `x-mcp-header` schema annotation) that would let a gateway check arguments from headers
-  alone. Not used in v0.1 because it changes the tool schema the model sees; a v0.2 variant.
+  alone. Not used here because it changes the tool schema the model sees; a possible later variant.
 - Denied: HTTP 200 with a JSON-RPC error `{"code": -32003, "message": "policy_denied"}`.
 - Client: identical to A4, pointed at the gateway.
 
@@ -217,7 +217,7 @@ MCP servers, gateway, sidecar, nginx) to a second machine, so nothing is simulat
   as any deployed MCP server does, so the lab adds it. The check stays on in both cases.
 - Server memory is not sampled in these runs: the servers are on the other machine.
 
-## A7 — Code Mode — **planned (v0.2)**
+## A7 — Code Mode — **planned**
 
 The agent writes one program chaining calls, run once over UTCP tools and once over MCP tools.
 
