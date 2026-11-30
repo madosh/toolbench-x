@@ -9,6 +9,9 @@ A reproducible lab that exposes **the same tools** over several protocol arms â€
 tool-surface token cost, the cost of governance, and (opt-in) tool-selection accuracy, all with
 confidence intervals.
 
+**Article:** [UTCP vs MCP, measured](https://medium.com/@mahmoudelaskare/utcp-vs-mcp-measured-3a9f191f5ddb), the story behind
+these numbers.
+
 ![The test environment: each protocol's client takes its own path to the same tool API, across a simulated or real network](assets/test-environment.png)
 
 ## Key findings
